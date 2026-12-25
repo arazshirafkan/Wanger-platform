@@ -42,7 +42,8 @@ Without a mail provider, mails are printed in the terminal: that is where the co
   [3 Architecture](docs/03-system-architecture.md) · [4 Database](docs/04-database-design.md) ·
   [5 Security](docs/05-security-assessment.md) · [6 Integration matrix](docs/06-integration-matrix.md) ·
   [7 Roadmap](docs/07-implementation-roadmap.md) · [8 Costs](docs/08-cost-analysis.md) ·
-  [9 Testing](docs/09-testing-strategy.md) · [10 Recommendation](docs/10-final-recommendation.md)
+  [9 Testing](docs/09-testing-strategy.md) · [10 Recommendation](docs/10-final-recommendation.md) ·
+  [11 Gap analysis](docs/11-completion-gap-analysis.md)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 **State:** built and tested locally; not deployed, and no product uses it yet. There is no licence file: until the owner

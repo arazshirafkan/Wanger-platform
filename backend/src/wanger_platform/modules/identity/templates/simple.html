@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block head %}{% if location %}<meta http-equiv="refresh" content="0;url={{ location }}">{% endif %}{% endblock %}
+{% block body %}
+{% if text %}<p>{{ text }}</p>{% endif %}
+{% if form_action %}<form method="post" action="{{ form_action }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% for key, value in hidden.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+{% if ask == 'email' %}<label>{{ t.email }}<input name="email" type="email" autocomplete="username" dir="ltr" required></label>{% endif %}
+{% if ask == 'password' %}<label>{{ t.new_password }} <small>{{ t.password_hint }}</small><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" dir="ltr" required></label>{% endif %}
+<button>{{ button }}</button></form>{% endif %}
+{% if location %}<p><a class="button" href="{{ location }}">{{ t.continue }}</a></p>{% endif %}
+{% if link %}<p><a href="{{ link }}">{{ link_text }}</a></p>{% endif %}
+{% endblock %}

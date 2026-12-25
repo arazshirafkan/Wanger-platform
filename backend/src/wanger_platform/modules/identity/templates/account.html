@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ t.account }}{% endblock %}
+{% macro form(action, button, fields={}, style='secondary') %}<form method="post" action="/account/{{ action }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="{{ style }}">{{ button }}</button></form>{% endmacro %}
+{% block body %}
+<section>
+<form method="post" action="/account/profile"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p dir="ltr">{{ user.email }}</p>
+<label>{{ t.name }}<input name="display_name" maxlength="120" value="{{ user.display_name }}"></label>
+<label>{{ t.language }}<select name="locale"><option value="fa"{% if user.locale == 'fa' %} selected{% endif %}>فارسی</option><option value="en"{% if user.locale == 'en' %} selected{% endif %}>English</option></select></label>
+<button>{{ t.save }}</button></form>
+</section>
+<section><h2>{{ t.telegram }}</h2>
+{% if telegram %}<p>{{ t.linked }} ✓</p>{% elif code %}<p>{{ t.telegram_text }}</p><p class="code" dir="ltr">{{ code }}</p>
+{% else %}<p>{{ t.telegram_text }}</p>{{ form('telegram-code', t.get_code) }}{% endif %}</section>
+<section><h2>{{ t.devices }}</h2><ul class="rows">
+{% for s in sessions %}<li><span dir="ltr">{{ s.user_agent or '—' }}<br><small>{{ s.ip_prefix }} · {{ s.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</small></span>
+{% if s.id == current %}<small>{{ t.this_device }}</small>{% else %}{{ form('end-session', t.end, {'session_id': s.id}) }}{% endif %}</li>{% endfor %}
+</ul>{{ form('end-others', t.end_others) }}</section>
+<section><h2>{{ t.privacy }}</h2><ul class="rows">
+{% for purpose, granted in consents.items() %}<li><span>{{ t['consent_' ~ purpose] }} <small>({{ t.on if granted else t.off }})</small></span>
+{{ form('consent', t.turn_off if granted else t.turn_on, {'purpose': purpose, 'granted': '0' if granted else '1'}) }}</li>{% endfor %}
+</ul></section>
+<section><h2>{{ t.apps }}</h2>{% if apps %}<ul class="rows">{% for id, name in apps %}<li><span>{{ name }}</span>{{ form('remove-app', t.remove, {'client_id': id}) }}</li>{% endfor %}</ul>{% else %}<p>{{ t.none }}</p>{% endif %}</section>
+<section><h2>{{ t.history }}</h2><ul class="rows">{% for e in events %}<li dir="ltr"><span>{{ e.kind }}</span><small>{{ e.ip_prefix }} · {{ e.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</small></li>{% endfor %}</ul></section>
+<section><p><a href="/account/export">{{ t.export }}</a></p>
+<details><summary>{{ t.delete }}</summary><p>{{ t.delete_text }}</p>
+<form method="post" action="/account/delete"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>{{ t.email }}<input name="confirm" type="email" dir="ltr" autocomplete="off" required></label><button class="danger">{{ t.delete }}</button></form></details></section>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">{{ t.logout }}</button></form>
+{% endblock %}

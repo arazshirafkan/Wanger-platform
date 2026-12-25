@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ t.consent_title }}{% endblock %}
+{% block body %}
+<p><strong>{{ client_name }}</strong> {{ t.consent_text }}</p>
+<ul>{% for scope in scopes %}<li>{{ t['scope_' ~ scope] or scope }}</li>{% endfor %}</ul>
+<p><small dir="ltr">{{ user_email }} → {{ redirect_host }}</small></p>
+<form method="post" action="/oauth/authorize">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="request" value="{{ request_query }}">
+<button name="decision" value="allow">{{ t.allow }}</button>
+<button name="decision" value="deny" class="secondary">{{ t.deny }}</button>
+</form>
+{% endblock %}

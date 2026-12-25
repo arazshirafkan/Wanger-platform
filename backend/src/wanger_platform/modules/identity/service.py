@@ -58,8 +58,10 @@ _COMMON = {"password12", "password123", "1234567890", "qwertyuiop", "iloveyou12"
 class Device:
     ip: str
     user_agent: str
-    # The browser's long-lived random cookie, to recognise it at the next sign-in.
+    # The browser's long-lived random cookie, and the one that replaces it at this sign-in. A copied or planted
+    # cookie is therefore only good until the next one.
     cookie: str = ""
+    next_cookie: str = ""
 
     @property
     def summary(self) -> str:
@@ -283,12 +285,12 @@ async def open_session(session: AsyncSession, user: User, method: str, device: D
 
 async def _recognise(session: AsyncSession, user: User, device: Device) -> None:
     """Mail the owner when a browser signs in that this account has never seen. The first one is no news."""
-    if not device.cookie:
+    if not device.next_cookie:
         return
     known = await session.scalar(
         update(KnownDevice)
         .where(KnownDevice.user_id == user.id, KnownDevice.token_hash == hash_token(device.cookie))
-        .values(last_seen_at=now())
+        .values(token_hash=hash_token(device.next_cookie), last_seen_at=now())
         .returning(KnownDevice.user_id)
     )
     if known is not None:
@@ -296,7 +298,7 @@ async def _recognise(session: AsyncSession, user: User, device: Device) -> None:
     earlier = await session.scalar(select(KnownDevice.user_id).where(KnownDevice.user_id == user.id).limit(1))
     await session.execute(
         insert(KnownDevice)
-        .values(user_id=user.id, token_hash=hash_token(device.cookie))
+        .values(user_id=user.id, token_hash=hash_token(device.next_cookie))
         .on_conflict_do_nothing()
     )
     if earlier is not None:

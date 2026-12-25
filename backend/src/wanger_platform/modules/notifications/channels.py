@@ -61,7 +61,7 @@ async def send_email(to: str, subject: str, text: str, link: str | None, locale:
         console_outbox.append({"to": to, "subject": subject, "text": plain})
         del console_outbox[:-200]
         if settings.environment == "development":
-            print(f"\n--- mail to {to}: {subject}\n{plain}\n---")
+            print(f"\n--- mail to {to}: {subject}\n{plain}\n---", flush=True)
         else:
             log.warning("no mail provider is configured; a message was not sent")
         if settings.is_deployed:

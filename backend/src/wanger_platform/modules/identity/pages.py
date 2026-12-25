@@ -40,7 +40,6 @@ TEMPLATES = Path(__file__).parent / "templates"
 templates = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape())
 Field = Annotated[str, Form()]
 _email = TypeAdapter(EmailStr)
-DEVICE_COOKIE_LENGTH = 43  # new_token()
 SECOND_STEP_SECONDS = 600
 
 
@@ -70,17 +69,18 @@ def drop_cookie(response: Response, name: str) -> None:
 
 def language(request: Request) -> str:
     asked = request.query_params.get("lang") or request.cookies.get(cookie_name("lang"))
-    if asked in TEXTS:
-        return asked
+    for known in TEXTS:
+        if asked == known:
+            return known  # our own text, never the visitor's
     return "en" if request.headers.get("accept-language", "").lower().startswith("en") else "fa"
 
 
 def device(request: Request) -> service.Device:
-    cookie = request.cookies.get(cookie_name("device"), "")
     return service.Device(
         request.state.client_ip,
         request.headers.get("user-agent", ""),
-        cookie if len(cookie) == DEVICE_COOKIE_LENGTH else new_token(),
+        request.cookies.get(cookie_name("device"), ""),
+        new_token(),
     )
 
 
@@ -91,7 +91,8 @@ def safe_next(value: str | None) -> str:
 
 def render(request: Request, template: str, status: int = 200, **values: Any) -> HTMLResponse:
     lang = language(request)
-    csrf_cookie = request.cookies.get(cookie_name("csrf")) or new_token()
+    kept_csrf = request.cookies.get(cookie_name("csrf"))
+    fresh_csrf = None if kept_csrf else new_token()
 
     def lang_link(code: str) -> str:
         query = [(k, v) for k, v in parse_qsl(request.url.query) if k != "lang"]
@@ -102,11 +103,12 @@ def render(request: Request, template: str, status: int = 200, **values: Any) ->
         lang=lang,
         t=TEXTS[lang],
         lang_link=lang_link,
-        csrf=keyed_hash("csrf", csrf_cookie),
+        csrf=keyed_hash("csrf", fresh_csrf or kept_csrf or ""),
         **values,
     )
     response = HTMLResponse(html, status)
-    set_cookie(response, "csrf", csrf_cookie, None)
+    if fresh_csrf:
+        set_cookie(response, "csrf", fresh_csrf, None)
     if request.query_params.get("lang") in TEXTS:
         set_cookie(response, "lang", lang, 365 * 86400)
     return response
@@ -163,7 +165,7 @@ async def enter(
         await service.revoke_sessions(session, user.id, only=previous[0].id)
     await session.commit()
     response = after_login(request, raw, target)
-    set_cookie(response, "device", device.cookie, 400 * 86400)
+    set_cookie(response, "device", device.next_cookie, 400 * 86400)
     return response
 
 
@@ -572,8 +574,9 @@ async def end_session(
         return message(request, t["logout_question"], form_action="/logout", button=t["logout"])
     await service.revoke_sessions(session, uuid.UUID(claims["sub"]), only=uuid.UUID(claims["sid"]))
     await session.commit()
-    if post_logout_redirect_uri in client.post_logout_redirect_uris and post_logout_redirect_uri:
-        response: Response = RedirectResponse(oauth.with_query(post_logout_redirect_uri, state=state), 303)
+    registered = next((u for u in client.post_logout_redirect_uris if u == post_logout_redirect_uri), None)
+    if registered:
+        response: Response = RedirectResponse(oauth.with_query(registered, state=state), 303)
     else:
         response = message(request, t["logged_out"], link="/login", link_text=t["login"])
     drop_cookie(response, "session")

@@ -14,6 +14,8 @@ class Kind:
     page: str  # of the dashboard
     texts: dict[str, tuple[str, str]]
     ended: dict[str, tuple[str, str]] | None = None
+    # About one day: when somebody has closed it, the same day does not open it again.
+    once: bool = False
 
 
 KINDS = {
@@ -46,6 +48,39 @@ KINDS = {
         {
             "fa": ("هزینه‌ی امروز {product} بالا رفت", "هزینه‌ی سرویس‌های بیرونی {product} در {day} به {amount} دلار رسید."),
             "en": ("High cost today in {product}", "Outside services of {product} cost {amount} US dollars on {day}."),
+        },
+        once=True,
+    ),
+    "usage_unusual": Kind(
+        "warning",
+        ("owner", "admin"),
+        "/admin",
+        {
+            "fa": ("مصرف غیرعادی در {product}", "{product} در {day} به {amount} {what} رسید؛ روز معمولش حدود {usual} است."),
+            "en": ("Unusual use in {product}", "{product} reached {amount} {what} on {day}; a usual day has about {usual}."),
+        },
+        once=True,
+    ),
+    "messages_failing": Kind(
+        "warning",
+        ("owner",),
+        "/admin",
+        {
+            "fa": ("اعلان‌ها به کاربران نمی‌رسند", "در دو ساعت گذشته {failed} از {total} پیام «{channel}» فرستاده نشد. آخرین خطا: {error}"),
+            "en": ("Notifications are not arriving", "In the last two hours {failed} of {total} “{channel}” messages failed. Last error: {error}"),
+        },
+        {
+            "fa": ("اعلان‌ها دوباره می‌رسند", "پیام‌های «{channel}» دوباره فرستاده می‌شوند."),
+            "en": ("Notifications arrive again", "“{channel}” messages are being sent again."),
+        },
+    ),
+    "webhook_disabled": Kind(
+        "info",
+        ("owner", "admin"),
+        "/admin/products",
+        {
+            "fa": ("یک وب‌هوک {product} خاموش شد", "گیرنده بارها پاسخ نداد، پس ارسال به {host} متوقف شد. بعد از تعمیر دوباره روشنش کنید."),
+            "en": ("A webhook of {product} was switched off", "{host} failed too many times in a row. Switch it on again after the repair."),
         },
     ),
     "database_full": Kind(

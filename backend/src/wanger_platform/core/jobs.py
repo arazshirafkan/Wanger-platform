@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wanger_platform.core.clock import now
+from wanger_platform.core.config import get_settings
 from wanger_platform.core.db import session_scope
 from wanger_platform.core.ids import uuid7
 from wanger_platform.core.logging import redact
@@ -153,6 +154,18 @@ async def _seconds_until_next(limit: float) -> float:
     if due is not None:
         ahead.append((due - moment).total_seconds())
     return max(0.5, min(limit, *ahead))
+
+
+async def alert_unusual(
+    session: AsyncSession, product: str, what: str, today: int, usual: float, floor: int
+) -> None:
+    """Tell the staff once a day when a product uses far more than in the week before. A new product has no usual
+    day, so the floor alone decides."""
+    factor = get_settings().alert_usage_factor
+    if factor and today >= max(floor, usual * factor):
+        day = now().date().isoformat()
+        values = {"what": what, "amount": f"{today:,}", "usual": f"{round(usual):,}", "day": day}
+        await alert(session, f"usage:{what}:{product}:{day}", "usage_unusual", product=product, **values)
 
 
 class _LostLease(Exception):

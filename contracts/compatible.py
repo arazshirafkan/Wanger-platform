@@ -92,6 +92,14 @@ def problems(old: Schema, new: Schema) -> list[str]:
                         found.append(f"{where}: answer {media} removed")
                     else:
                         compare(f"{where} {status}", content["schema"], now["schema"], False)
+    # Webhooks are answers that the platform sends by itself.
+    for name, item in old.get("webhooks", {}).items():
+        now = new.get("webhooks", {}).get(name)
+        if now is None:
+            found.append(f"webhook {name}: removed")
+            continue
+        sides = [side["post"]["requestBody"]["content"]["application/json"]["schema"] for side in (item, now)]
+        compare(f"webhook {name}", sides[0], sides[1], False)
     return found
 
 

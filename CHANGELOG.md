@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [SemVer](https
 
 ### Added
 - Backend with ten modules, two migrations and a PostgreSQL job queue.
+- Alerts for failing notifications, unusual use and webhooks that were switched off; webhook contents in the contract.
 - Alerts to the staff by mail and Telegram, a page for alerts and failed jobs, and a watch from outside.
 - Feature flags with an emergency switch, and settings per product; both SDKs keep the last answer during an outage.
 - Two-step verification with recovery codes, mail about sign-ins from new devices, bounce and complaint handling.

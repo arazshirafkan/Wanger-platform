@@ -1366,6 +1366,48 @@
         "title": "ComponentOut",
         "type": "object"
       },
+      "ConfigChanged": {
+        "additionalProperties": false,
+        "description": "Empty: read `GET /v1/config` again.",
+        "properties": {},
+        "title": "ConfigChanged",
+        "type": "object"
+      },
+      "ConfigChangedEvent": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConfigChanged"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "type": {
+            "const": "config.changed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "created_at",
+          "type",
+          "data"
+        ],
+        "title": "ConfigChangedEvent",
+        "type": "object"
+      },
       "ConfigOut": {
         "properties": {
           "flags": {
@@ -2155,6 +2197,19 @@
         "title": "GrantPlan",
         "type": "object"
       },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "InboxItem": {
         "properties": {
           "body": {
@@ -2361,6 +2416,75 @@
           "body"
         ],
         "title": "IncidentUpdateIn",
+        "type": "object"
+      },
+      "IncidentUpdated": {
+        "additionalProperties": false,
+        "properties": {
+          "components": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "incident_id": {
+            "format": "uuid",
+            "title": "Incident Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "investigating",
+              "identified",
+              "monitoring",
+              "resolved"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "incident_id",
+          "status",
+          "components"
+        ],
+        "title": "IncidentUpdated",
+        "type": "object"
+      },
+      "IncidentUpdatedEvent": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/IncidentUpdated"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "type": {
+            "const": "incident.updated",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "created_at",
+          "type",
+          "data"
+        ],
+        "title": "IncidentUpdatedEvent",
         "type": "object"
       },
       "IngestResult": {
@@ -4960,6 +5084,66 @@
         "title": "SubscriptionOut",
         "type": "object"
       },
+      "SubscriptionUpdated": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "title": "Plan",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "plan",
+          "status"
+        ],
+        "title": "SubscriptionUpdated",
+        "type": "object"
+      },
+      "SubscriptionUpdatedEvent": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SubscriptionUpdated"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "type": {
+            "const": "subscription.updated",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "created_at",
+          "type",
+          "data"
+        ],
+        "title": "SubscriptionUpdatedEvent",
+        "type": "object"
+      },
       "TelegramLink": {
         "properties": {
           "code": {
@@ -5032,6 +5216,66 @@
           "body"
         ],
         "title": "TextIn",
+        "type": "object"
+      },
+      "TicketCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "ticket_id": {
+            "format": "uuid",
+            "title": "Ticket Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "number",
+          "kind"
+        ],
+        "title": "TicketCreated",
+        "type": "object"
+      },
+      "TicketCreatedEvent": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TicketCreated"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "type": {
+            "const": "ticket.created",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "created_at",
+          "type",
+          "data"
+        ],
+        "title": "TicketCreatedEvent",
         "type": "object"
       },
       "TicketDetail": {
@@ -5318,6 +5562,96 @@
           "idempotency_key"
         ],
         "title": "UsageIn",
+        "type": "object"
+      },
+      "UserDeleted": {
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "UserDeleted",
+        "type": "object"
+      },
+      "UserDeletedEvent": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/UserDeleted"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "type": {
+            "const": "user.deleted",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "created_at",
+          "type",
+          "data"
+        ],
+        "title": "UserDeletedEvent",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
         "type": "object"
       },
       "wanger_platform__modules__analytics__router__EventIn": {
@@ -14529,6 +14863,273 @@
           }
         ],
         "summary": "Rotate Endpoint Secret",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    }
+  },
+  "webhooks": {
+    "config.changed": {
+      "post": {
+        "description": "Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.",
+        "operationId": "webhook_config_changed",
+        "parameters": [
+          {
+            "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+            "in": "header",
+            "name": "Wanger-Signature",
+            "required": true,
+            "schema": {
+              "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+              "title": "Wanger-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigChangedEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Config.Changed",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "incident.updated": {
+      "post": {
+        "description": "Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.",
+        "operationId": "webhook_incident_updated",
+        "parameters": [
+          {
+            "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+            "in": "header",
+            "name": "Wanger-Signature",
+            "required": true,
+            "schema": {
+              "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+              "title": "Wanger-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentUpdatedEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Incident.Updated",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "subscription.updated": {
+      "post": {
+        "description": "Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.",
+        "operationId": "webhook_subscription_updated",
+        "parameters": [
+          {
+            "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+            "in": "header",
+            "name": "Wanger-Signature",
+            "required": true,
+            "schema": {
+              "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+              "title": "Wanger-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionUpdatedEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subscription.Updated",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "ticket.created": {
+      "post": {
+        "description": "Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.",
+        "operationId": "webhook_ticket_created",
+        "parameters": [
+          {
+            "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+            "in": "header",
+            "name": "Wanger-Signature",
+            "required": true,
+            "schema": {
+              "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+              "title": "Wanger-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketCreatedEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ticket.Created",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "user.deleted": {
+      "post": {
+        "description": "Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.",
+        "operationId": "webhook_user_deleted",
+        "parameters": [
+          {
+            "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+            "in": "header",
+            "name": "Wanger-Signature",
+            "required": true,
+            "schema": {
+              "description": "t=<time>,v1=<HMAC-SHA-256 of \"t.body\">",
+              "title": "Wanger-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDeletedEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "User.Deleted",
         "tags": [
           "Webhooks"
         ]

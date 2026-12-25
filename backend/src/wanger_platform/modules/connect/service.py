@@ -10,15 +10,17 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Request
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wanger_platform.core import jobs, outbound
 from wanger_platform.core.clock import now
+from wanger_platform.core.config import get_settings
 from wanger_platform.core.db import session_scope
 from wanger_platform.core.errors import conflict, invalid, not_found
 from wanger_platform.core.principal import Principal
@@ -314,11 +316,31 @@ async def _deliver(session: AsyncSession, payload: dict[str, Any]) -> None:
     endpoint.consecutive_failures += 1
     if endpoint.consecutive_failures >= DISABLE_AFTER:
         endpoint.active, endpoint.disabled_reason = False, "too many failed deliveries"
+        host = urlsplit(endpoint.url).hostname
+        key = f"webhook:{endpoint.id}:{now():%Y-%m-%dT%H}"
+        await jobs.alert(session, key, "webhook_disabled", product=endpoint.product_slug, host=host)
 
 
 @jobs.handler("connect.publish_event")
 async def _publish(session: AsyncSession, payload: dict[str, Any]) -> None:
     await publish(session, payload["product"], payload["type"], payload["data"])
+
+
+@jobs.handler("connect.watch", every=timedelta(hours=1))
+async def _watch(session: AsyncSession, _: dict[str, Any]) -> None:
+    today = now().date()
+    query = (
+        select(
+            ApiUsage.product_slug,
+            func.coalesce(func.sum(ApiUsage.requests).filter(ApiUsage.day == today), 0),
+            func.coalesce(func.sum(ApiUsage.requests).filter(ApiUsage.day < today), 0),
+        )
+        .where(ApiUsage.day >= today - timedelta(days=7))
+        .group_by(ApiUsage.product_slug)
+    )
+    for product, count, week in (await session.execute(query)).all():
+        floor = get_settings().alert_usage_min_requests
+        await jobs.alert_unusual(session, product, "API requests", int(count), int(week) / 7, floor)
 
 
 @jobs.handler("connect.cleanup", every=timedelta(days=1))

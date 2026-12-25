@@ -349,6 +349,9 @@ def test_every_alert_has_words_with_the_values_it_gets(locale: str, ended: bool)
         "component_down": {"component": "API"},
         "job_failed": {"job": "x"},
         "cost_high": {"day": "2026-01-01", "amount": "6.00"},
+        "usage_unusual": {"what": "credits", "amount": "9", "usual": "1", "day": "2026-01-01"},
+        "messages_failing": {"failed": "5", "total": "6", "channel": "email", "error": "x"},
+        "webhook_disabled": {"host": "bots.example.com"},
         "database_full": {"used": "1", "limit": "2"},
         "new_ticket": {},
     }
@@ -404,3 +407,189 @@ async def test_maintenance_of_other_products_stays_hidden(world: World) -> None:
         )
     assert len(await owner("GET", "/v1/admin/status/maintenance")) == 2
     assert [m["title"] for m in await admin("GET", "/v1/admin/status/maintenance")] == ["bots"]
+
+
+def test_rollback_over_two_later_migrations(
+    scratch: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two releases from the future, each with a real additive migration, then back to this one."""
+    import shutil
+
+    from wanger_platform import cli
+
+    today, future = cli.MIGRATIONS, tmp_path / "migrations"
+    shutil.copytree(today, future, ignore=shutil.ignore_patterns("__pycache__"))
+    head = "0002"
+    steps = {
+        "9001": (
+            "op.add_column('users', sa.Column('nickname', sa.String(20)), schema='identity')",
+            "op.drop_column('users', 'nickname', schema='identity')",
+        ),
+        "9002": (
+            "op.create_table('badges', sa.Column('id', sa.Integer(), primary_key=True), schema='identity')",
+            "op.drop_table('badges', schema='identity')",
+        ),
+    }
+
+    def release(revision: str) -> None:
+        nonlocal head
+        up, down = steps[revision]
+        (future / "versions" / f"{revision}_example.py").write_text(
+            f"import sqlalchemy as sa\nfrom alembic import op\n"
+            f"revision, down_revision, branch_labels, depends_on = '{revision}', '{head}', None, None\n"
+            f"def upgrade():\n    {up}\ndef downgrade():\n    {down}\n"
+        )
+        head = revision
+        monkeypatch.setattr(cli, "MIGRATIONS", future)
+        cli.migrate()
+        assert scratch.execute("SELECT version_num FROM core.alembic_version").fetchone() == (revision,)
+
+    def person(email: str) -> None:
+        scratch.execute(
+            "INSERT INTO identity.users (id, email, display_name) VALUES (gen_random_uuid(), %s, 'A')",
+            (email,),
+        )
+
+    cli.migrate()
+    person("before@example.com")
+    release("9001")
+    release("9002")
+    person("between@example.com")
+
+    monkeypatch.setattr(cli, "MIGRATIONS", today)  # the rollback: this release starts again
+    capsys.readouterr()
+    cli.migrate()
+    assert "newer than this release" in capsys.readouterr().out
+    asyncio.run(_seed_and_count())
+    person("after@example.com")
+    assert scratch.execute("SELECT version_num FROM core.alembic_version").fetchone() == ("9002",)
+
+    monkeypatch.setattr(cli, "MIGRATIONS", future)  # and forward again
+    cli.migrate()
+    emails = {row[0] for row in scratch.execute("SELECT email FROM identity.users").fetchall()}
+    assert emails == {"before@example.com", "between@example.com", "after@example.com"}
+
+
+async def _seed_and_count() -> None:
+    """Start-up work and a query with this release's models on the newer schema."""
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from wanger_platform.modules.identity.models import User
+    from wanger_platform.seed import seed
+
+    url = get_settings().database_url.get_secret_value().replace("postgresql://", "postgresql+psycopg://")
+    engine = create_async_engine(url)
+    async with AsyncSession(engine) as session:
+        await seed(session)
+        assert len((await session.scalars(select(User))).all()) == 2
+    await engine.dispose()
+
+
+async def _now(world: World, kind: str) -> None:
+    async with session_scope() as session:
+        await jobs.enqueue(session, kind)
+        await session.commit()
+    await world.work()
+
+
+async def test_unusual_use_is_reported_once_a_day(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    owner, person = await world.owner(), await world.member("bots")
+
+    async def spend(amount: int, days_ago: int) -> None:
+        await world.sql(
+            "INSERT INTO billing.credit_transactions "
+            "(id, user_id, kind, amount, balance_after, source, idempotency_key, details, created_at) VALUES "
+            "(:i, :u, 'consumption', :a, 0, 'bots', :k, '{}', now() - make_interval(days => :d))",
+            i=uuid.uuid4(),
+            u=person.id,
+            a=-amount,
+            k=uuid.uuid4().hex,
+            d=days_ago,
+        )
+
+    async def found() -> list[dict[str, Any]]:
+        items = (await owner("GET", "/v1/admin/alerts"))["items"]
+        return [a for a in items if a["kind"] == "usage_unusual"]
+
+    for day in range(1, 7):
+        await spend(700, day)
+    await spend(2_000, 0)
+    await _now(world, "billing.watch")
+    assert await found() == [], "a busy day is not an alarm"
+    await spend(2_000, 0)
+    await _now(world, "billing.watch")
+    (alert,) = await found()
+    assert "bots" in alert["title_en"]
+    await owner("POST", f"/v1/admin/alerts/{alert['id']}/resolve", 204)
+    await _now(world, "billing.watch")
+    assert len(await found()) == 1, "closed by a person: the same day does not come back"
+
+    monkeypatch.setattr(get_settings(), "alert_usage_min_requests", 50)
+    await world.sql(
+        "INSERT INTO connect.api_usage (day, credential, product_slug, requests, errors, limited) "
+        "VALUES (current_date, 'key:x', 'duo', 60, 0, 0)"
+    )
+    await _now(world, "connect.watch")
+    assert "duo" in (await found())[0]["title_en"]
+
+
+async def test_failing_notifications_raise_one_alert(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    owner, service = await world.owner(), await world.service("bots")
+    people = [await world.member("bots") for _ in range(6)]
+    event = {
+        "category": "transactional",
+        "channels": ["email"],
+        "texts": {"en": {"title": "Hi", "body": "Yo"}},
+    }
+    await service("PUT", "/v1/notification-events/bots.hi", json=event)
+    real = channels.send_email
+    broken = True
+
+    async def send(to: str, *rest: Any) -> None:
+        if broken and to != owner.email:
+            raise channels.Permanent("mail: HTTP 401")
+        await real(to, *rest)
+
+    monkeypatch.setattr(channels, "send_email", send)
+
+    async def notify(receivers: list[Any]) -> None:
+        for person in receivers:
+            message = {"user_id": str(person.id), "event": "bots.hi", "idempotency_key": uuid.uuid4().hex}
+            await service("POST", "/v1/notifications", 202, json=message)
+        await world.work()
+
+    async def alerts() -> list[str]:
+        items = (await owner("GET", "/v1/admin/alerts?open=true"))["items"]
+        return [a["kind"] for a in items]
+
+    await notify(people[:4])
+    await _now(world, "notifications.watch")
+    assert await alerts() == [], "a few failures are normal"
+    await notify(people[4:])
+    channels.console_outbox.clear()
+    await _now(world, "notifications.watch")
+    await _now(world, "notifications.watch")
+    assert await alerts() == ["messages_failing"]
+    assert [m["to"] for m in channels.console_outbox] == [owner.email]
+    assert "HTTP 401" in channels.console_outbox[0]["text"]
+    broken = False
+    await world.sql("UPDATE notifications.deliveries SET created_at = created_at - interval '3 hours'")
+    await _now(world, "notifications.watch")
+    assert await alerts() == ["messages_failing"], "silence is not recovery"
+    await notify(people[:1])
+    await _now(world, "notifications.watch")
+    assert await alerts() == []
+
+
+def test_the_contract_names_every_event_the_platform_publishes() -> None:
+    import re
+    from pathlib import Path
+
+    import wanger_platform
+    from wanger_platform.modules.connect.events import EVENTS
+
+    source = "".join(p.read_text() for p in (Path(wanger_platform.__file__).parent / "modules").rglob("*.py"))
+    published = set(re.findall(r'"type": "([a-z]+\.[a-z]+)"', source))
+    published |= set(re.findall(r'connect\.publish\(session, product, "([a-z.]+)"', source))
+    assert published == set(EVENTS)

@@ -54,6 +54,10 @@ async def _alert(session: AsyncSession, payload: dict[str, Any]) -> None:
         if await session.scalar(select(Alert.id).where(Alert.key == key).limit(1)) is not None:
             return
         row["resolved_at"] = now()
+    if kind.once:
+        closed = select(Alert.id).where(Alert.key == key, Alert.resolved_at.is_not(None)).limit(1)
+        if await session.scalar(closed) is not None:
+            return
     found = await session.scalar(
         insert(Alert)
         .values(row)
@@ -120,6 +124,12 @@ async def close_when_empty(session: AsyncSession, kind: str) -> None:
 @jobs.handler("operations.daily", every=timedelta(days=1))
 async def _daily(session: AsyncSession, _: dict[str, Any]) -> None:
     await session.execute(delete(Alert).where(Alert.resolved_at < now() - timedelta(days=180)))
+    past = [name for name, kind in KINDS.items() if kind.once]
+    await session.execute(
+        update(Alert)
+        .where(Alert.kind.in_(past), Alert.resolved_at.is_(None), Alert.last_at < now() - timedelta(days=2))
+        .values(resolved_at=now())
+    )
     limit = get_settings().database_limit_mb
     if limit:
         used = int(await session.scalar(text("SELECT pg_database_size(current_database())")) or 0) // 2**20

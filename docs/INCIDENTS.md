@@ -47,6 +47,13 @@ the backup from before the release. Do not run `downgrade` in production: it del
 **Jobs failed.** *Alerts and jobs* shows the error. Repair the cause, then *Run again*. Mail and notifications that are
 run again can arrive twice; credits cannot be counted twice.
 
+**Notifications do not arrive.** The alert names the channel and the last error. Check the provider's key, limit and status
+page. It closes by itself when messages are sent again; the failed ones are not repeated.
+
+**Unusual use.** Look at the product's page and its keys. A bug or a stolen key: revoke the key, or switch the feature off.
+
+**A webhook was switched off.** Repair the receiver, switch the webhook on, and send the failed deliveries again.
+
 **One feature of a product misbehaves.** *Flags and settings* → *Switch off*. Products using the SDK notice within a
 minute.
 

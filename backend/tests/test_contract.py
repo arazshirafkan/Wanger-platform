@@ -28,6 +28,8 @@ BREAKS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "answer field removed": lambda c: _field("ConfigOut")(c)["properties"].pop("flags"),
     "new required input": lambda c: _field("FlagIn")(c)["required"].append("description"),
     "type changed": lambda c: _field("FlagIn")(c)["properties"]["percentage"].update(type="string"),
+    "webhook removed": lambda c: c["webhooks"].pop("user.deleted"),
+    "webhook field removed": lambda c: _field("TicketCreated")(c)["properties"].pop("number"),
     "answer may be null": lambda c: _field("JobOverview")(c)["properties"].update(
         waiting_seconds={"anyOf": [{"type": "integer"}, {"type": "null"}]}
     ),

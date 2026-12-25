@@ -89,6 +89,22 @@ async def test_failed_delivery_is_retried_then_given_up(world: World, receiver: 
     await other.refused(404, "not_found", "POST", f"/v1/webhook-deliveries/{delivery['id']}/retry")
 
 
+async def test_a_dead_receiver_is_switched_off_and_the_staff_told(
+    world: World, receiver: Receiver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(connect, "DISABLE_AFTER", 1)
+    service, _ = await _endpoint(world, receiver)
+    receiver.status = 500
+    await service("POST", "/v1/events", 202, json={"type": "course.finished"})
+    await world.work()
+    for _ in range(10):
+        await world.later(hours=8)
+    (endpoint,) = await service("GET", "/v1/webhook-endpoints")
+    assert endpoint["active"] is False
+    alerts = (await (await world.owner())("GET", "/v1/admin/alerts"))["items"]
+    assert [(a["kind"], a["product"]) for a in alerts] == [("webhook_disabled", "academy")]
+
+
 @pytest.mark.parametrize(
     "url",
     [

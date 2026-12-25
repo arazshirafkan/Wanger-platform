@@ -19,6 +19,7 @@ from wanger_platform.core.security import same
 from wanger_platform.modules.analytics.router import router as analytics
 from wanger_platform.modules.billing.router import router as billing
 from wanger_platform.modules.config.router import router as config
+from wanger_platform.modules.connect import events as webhook_events
 from wanger_platform.modules.connect import service as connect
 from wanger_platform.modules.connect.router import router as connect_router
 from wanger_platform.modules.developer.router import router as developer
@@ -115,6 +116,8 @@ def create_app() -> FastAPI:
         operations_router,
     ):
         app.include_router(router)
+
+    webhook_events.document(app.webhooks)
 
     @app.post("/internal/tick", include_in_schema=False)
     async def tick(request: Request) -> dict[str, int]:

@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +36,7 @@ from wanger_platform.modules.notifications.models import (
 
 log = logging.getLogger("wanger.notifications")
 MAX_ATTEMPTS = 6
+LIMIT_REACHED = "daily e-mail limit reached"
 
 
 async def _create(
@@ -226,7 +227,7 @@ async def _transmit(session: AsyncSession, n: Notification, channel: str) -> str
             .where(Delivery.channel == "email", Delivery.sent_at >= today)
         )
         if (sent or 0) >= get_settings().email_daily_notifications:
-            return "daily e-mail limit reached"
+            return LIMIT_REACHED
         await channels.send_email(contact.email, title, body, link, contact.locale)
     elif channel == "telegram":
         if contact.telegram_id is None:
@@ -368,6 +369,32 @@ async def _merge(session: AsyncSession, source: uuid.UUID, target: uuid.UUID) ->
 
 
 lifecycle.register("notifications", erase=_erase, export=_export, merge=_merge)
+
+
+@jobs.handler("notifications.watch", every=timedelta(hours=1))
+async def _watch(session: AsyncSession, _: dict[str, Any]) -> None:
+    """One blocked bot is normal; many failures mean a wrong key, a used-up limit or a provider that is down."""
+    failed = or_(Delivery.status == "failed", Delivery.error == LIMIT_REACHED)
+    query = (
+        select(
+            Delivery.channel,
+            func.count().filter(failed),
+            func.count().filter(or_(failed, Delivery.status == "sent")),
+            func.max(Delivery.error).filter(failed),
+        )
+        .where(Delivery.created_at >= now() - timedelta(hours=2))
+        .group_by(Delivery.channel)
+    )
+    seen = {channel: (bad, total, error) for channel, bad, total, error in await session.execute(query)}
+    for channel in CHANNELS:
+        bad, total, error = seen.get(channel, (0, 0, None))
+        if bad >= 5 and bad * 5 >= total:
+            values = {"channel": channel, "failed": str(bad), "total": str(total), "error": error or ""}
+            await jobs.alert(session, f"messages:{channel}", "messages_failing", **values)
+        elif total > bad:  # without any message nobody knows whether it works again
+            await jobs.alert(
+                session, f"messages:{channel}", "messages_failing", state="closed", channel=channel
+            )
 
 
 @jobs.handler("notifications.cleanup", every=timedelta(days=1))

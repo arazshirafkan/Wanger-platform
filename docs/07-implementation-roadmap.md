@@ -30,7 +30,7 @@ the owner's decisions sets them.
 | Done means | CI green | a second product cannot see the first one's users | ledger equals balances under parallel load | the journey in a real browser passes |
 | Rollback | – | – | – | – (not deployed) |
 
-CI itself has not run yet: its commands were run by hand, one by one.
+CI ran on GitHub for the first time on 2026-12-25, in pull request 1.
 
 ## 3b Going live
 

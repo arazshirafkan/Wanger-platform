@@ -2602,7 +2602,108 @@ export interface paths {
         trace?: never;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    "config.changed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Config.Changed
+         * @description Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.
+         */
+        post: operations["webhook_config_changed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "incident.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Incident.Updated
+         * @description Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.
+         */
+        post: operations["webhook_incident_updated"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "subscription.updated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subscription.Updated
+         * @description Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.
+         */
+        post: operations["webhook_subscription_updated"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "ticket.created": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ticket.Created
+         * @description Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.
+         */
+        post: operations["webhook_ticket_created"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "user.deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * User.Deleted
+         * @description Answer with any 2xx within the time limit. Deliveries can repeat: remember the `id`.
+         */
+        post: operations["webhook_user_deleted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
     schemas: {
         /** AccountIn */
@@ -3082,6 +3183,32 @@ export interface components {
             /** State */
             state: string;
         };
+        /**
+         * ConfigChanged
+         * @description Empty: read `GET /v1/config` again.
+         */
+        ConfigChanged: Record<string, never>;
+        /** ConfigChangedEvent */
+        ConfigChangedEvent: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            data: components["schemas"]["ConfigChanged"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Product */
+            product: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "config.changed";
+        };
         /** ConfigOut */
         ConfigOut: {
             /** Flags */
@@ -3438,6 +3565,11 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** InboxItem */
         InboxItem: {
             /** Body */
@@ -3523,6 +3655,42 @@ export interface components {
              * @enum {string}
              */
             status: "investigating" | "identified" | "monitoring" | "resolved";
+        };
+        /** IncidentUpdated */
+        IncidentUpdated: {
+            /** Components */
+            components: string[];
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "investigating" | "identified" | "monitoring" | "resolved";
+        };
+        /** IncidentUpdatedEvent */
+        IncidentUpdatedEvent: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            data: components["schemas"]["IncidentUpdated"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Product */
+            product: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "incident.updated";
         };
         /** IngestResult */
         IngestResult: {
@@ -4564,6 +4732,39 @@ export interface components {
              */
             user_id: string;
         };
+        /** SubscriptionUpdated */
+        SubscriptionUpdated: {
+            /** Plan */
+            plan: string;
+            /** Status */
+            status: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** SubscriptionUpdatedEvent */
+        SubscriptionUpdatedEvent: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            data: components["schemas"]["SubscriptionUpdated"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Product */
+            product: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "subscription.updated";
+        };
         /** TelegramLink */
         TelegramLink: {
             /** Code */
@@ -4593,6 +4794,39 @@ export interface components {
             body: string;
             /** Title */
             title: string;
+        };
+        /** TicketCreated */
+        TicketCreated: {
+            /** Kind */
+            kind: string;
+            /** Number */
+            number: number;
+            /**
+             * Ticket Id
+             * Format: uuid
+             */
+            ticket_id: string;
+        };
+        /** TicketCreatedEvent */
+        TicketCreatedEvent: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            data: components["schemas"]["TicketCreated"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Product */
+            product: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "ticket.created";
         };
         /** TicketDetail */
         TicketDetail: {
@@ -4714,6 +4948,48 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /** UserDeleted */
+        UserDeleted: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** UserDeletedEvent */
+        UserDeletedEvent: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            data: components["schemas"]["UserDeleted"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Product */
+            product: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "user.deleted";
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
         };
         /** EventIn */
         wanger_platform__modules__analytics__router__EventIn: {
@@ -10336,6 +10612,186 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    webhook_config_changed: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description t=<time>,v1=<HMAC-SHA-256 of "t.body"> */
+                "Wanger-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigChangedEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    webhook_incident_updated: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description t=<time>,v1=<HMAC-SHA-256 of "t.body"> */
+                "Wanger-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentUpdatedEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    webhook_subscription_updated: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description t=<time>,v1=<HMAC-SHA-256 of "t.body"> */
+                "Wanger-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionUpdatedEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    webhook_ticket_created: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description t=<time>,v1=<HMAC-SHA-256 of "t.body"> */
+                "Wanger-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketCreatedEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    webhook_user_deleted: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description t=<time>,v1=<HMAC-SHA-256 of "t.body"> */
+                "Wanger-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDeletedEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

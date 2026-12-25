@@ -6,7 +6,7 @@ Only the outside world is replaced: Google, mail, Telegram, push services.
 | Level | What | Where | Result on 2026-12-25 |
 |---|---|---|---|
 | Rules of the architecture | module borders, no foreign keys between schemas, every module joins deletion | `test_core.py` | pass |
-| Backend, through HTTP | all modules, 203 tests, 92 % of lines | `backend/tests` | pass |
+| Backend, through HTTP | all modules, 210 tests, 93 % of lines | `backend/tests` | pass |
 | Concurrency | parallel spending, quotas, code exchange, workers | same | pass |
 | Migrations | up, down, up; models equal schema | same | pass |
 | Contract | published API equals the code | `test_core.py`, CI | pass |
@@ -16,8 +16,8 @@ Only the outside world is replaced: Google, mail, Telegram, push services.
 | Whole journey in Chromium | register, plans, promotion, tickets, key, events, chart, flags, a failed job, two-step verification, phone, Persian, sign-out | `dashboard/e2e` | pass |
 | Container | production settings, no rights, clean stop | by hand; build in CI | pass |
 | Backup | restored into a new server, same rows in every table; a changed count is noticed | `nightly_backup.sh`, CI | pass |
-| Rollback | this code runs on a database with one more migration; refuses an incompatible one | `rollback_check.sh`, CI | pass |
-| Compatibility | the API only grows | `contracts/compatible.py`, CI | pass |
+| Rollback | two further migrations, back to this code, new data, forward again; an incompatible database is refused | `test_alerts.py`, `rollback_check.sh`, CI | pass |
+| Compatibility | the API and the webhook contents only grow | `contracts/compatible.py`, CI | pass |
 | Image | no known high weakness that has a fix | CI | pass |
 | Load | see below | `backend/tests/load_smoke.py` | done, small |
 

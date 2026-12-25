@@ -78,6 +78,10 @@ class Settings(BaseSettings):
 
     # Alerts. 0 switches one off. Costs are what products report for one day, in US dollars.
     alert_daily_cost_usd: float = 5.0
+    # Unusual use: a product's credits or requests of one day pass the floor and this many times its usual day.
+    alert_usage_factor: float = 5.0
+    alert_usage_min_credits: int = 1_000
+    alert_usage_min_requests: int = 10_000
     # The database plan's size limit; the staff is told at 80 %. Free plans stop writing at the limit.
     database_limit_mb: int = 0
 

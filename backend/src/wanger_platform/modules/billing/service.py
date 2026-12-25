@@ -6,11 +6,12 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wanger_platform.core import jobs, lifecycle
 from wanger_platform.core.clock import now
+from wanger_platform.core.config import get_settings
 from wanger_platform.core.errors import AppError, conflict
 from wanger_platform.modules.billing import credits, plans
 from wanger_platform.modules.billing.models import (
@@ -136,3 +137,24 @@ async def _cleanup(session: AsyncSession, _: dict[str, Any]) -> None:
     await session.execute(
         delete(UsageCounter).where(UsageCounter.period_start < old, UsageCounter.period_start > plans.EPOCH)
     )
+
+
+@jobs.handler("billing.watch", every=timedelta(hours=1))
+async def _watch(session: AsyncSession, _: dict[str, Any]) -> None:
+    midnight = now().replace(hour=0, minute=0, second=0, microsecond=0)
+    spent = -CreditTransaction.amount
+    query = (
+        select(
+            CreditTransaction.source,
+            func.coalesce(func.sum(spent).filter(CreditTransaction.created_at >= midnight), 0),
+            func.coalesce(func.sum(spent).filter(CreditTransaction.created_at < midnight), 0),
+        )
+        .where(
+            CreditTransaction.kind == "consumption",
+            CreditTransaction.created_at >= midnight - timedelta(days=7),
+        )
+        .group_by(CreditTransaction.source)
+    )
+    for product, amount, week in (await session.execute(query)).all():
+        floor = get_settings().alert_usage_min_credits
+        await jobs.alert_unusual(session, product, "credits", int(amount), int(week) / 7, floor)

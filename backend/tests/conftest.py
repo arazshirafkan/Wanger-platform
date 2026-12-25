@@ -42,6 +42,7 @@ from wanger_platform.cli import migrate
 from wanger_platform.core import db, ratelimit
 from wanger_platform.main import create_app
 from wanger_platform.modules.connect import service as connect
+from wanger_platform.modules.connect.events import EVENTS
 from wanger_platform.modules.notifications import channels
 from wanger_platform.seed import seed
 
@@ -70,6 +71,11 @@ async def _clean(_schema: None) -> AsyncIterator[None]:
     channels.console_outbox.clear()
     connect._pending.clear()
     yield
+    # Whatever a test published must be what the contract promises.
+    async with db.session_scope() as session:
+        for kind, data in await session.execute(text("SELECT type, data FROM connect.events")):
+            if kind.startswith(connect.RESERVED_PREFIXES):
+                EVENTS[kind].model_validate(data)
 
 
 @pytest_asyncio.fixture

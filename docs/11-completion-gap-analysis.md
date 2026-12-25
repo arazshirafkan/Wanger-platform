@@ -10,12 +10,14 @@ do not exist.
 
 ## Since the audit
 
-The text below describes commit `8af2195` and is not changed. Steps 1 to 8 of section 9 were built afterwards:
+The text below describes commit `8af2195` and is not changed. Steps 1 to 8 of section 9 were built afterwards, except the items
+under *Still open*:
 
 | Finding | Now | Evidence |
 |---|---|---|
-| G1 rollback | Fixed, from migration `0002` on | `test_an_older_release_starts_on_a_newer_database`, `infrastructure/rollback_check.sh` in CI |
+| G1 rollback | Fixed, from migration `0002` on | `test_rollback_over_two_later_migrations` (two real additive migrations, back, new data, forward), `test_an_older_release_starts_on_a_newer_database`, `infrastructure/rollback_check.sh` in CI |
 | G2 alerts | Fixed: mail, Telegram, and a failing workflow when nobody was reached | `test_outages_tell_the_right_people_once`, `test_alerts_nobody_heard_reach_the_outside_scheduler` |
+| G2 failed notifications, unusual use, webhooks switched off | Fixed | `test_failing_notifications_raise_one_alert`, `test_unusual_use_is_reported_once_a_day`, `test_a_dead_receiver_is_switched_off_and_the_staff_told` |
 | G3 failed jobs | Fixed: page with *Run again* | `test_a_failed_job_is_reported_seen_and_run_again`, E2E |
 | G4 double runs | Fixed | `test_waiting_behind_slow_jobs_does_not_run_a_job_twice` |
 | G5 leftovers | Fixed | `test_an_owner_can_reset_a_lost_factor` |
@@ -24,10 +26,10 @@ The text below describes commit `8af2195` and is not changed. Steps 1 to 8 of se
 | Flags, settings | Built | `test_config.py`, SDK tests, E2E |
 | Second factor, new-device mail, bounces | Built; bounces only with made-up reports | `test_second_factor.py`, `test_mail_provider_reports` |
 | Automatic backup | Built and tried locally; the upload needs the owner's private repository | `infrastructure/nightly_backup.sh` in CI |
+| Webhook contents in the contract | Built; every event a test publishes is held against it | `m/connect/events.py`, `test_the_contract_names_every_event_the_platform_publishes` |
 | TypeScript SDK, breaking changes, image scan, SBOM, incident guide | Built | `sdks/typescript/test/live.ts`, `contracts/compatible.py`, CI, [INCIDENTS](INCIDENTS.md) |
 
-**Still open**: everything marked *Owner* in section 8, a staging copy, webhook contents in the contract, deprecation
-headers, screens for retention policy, CSV export, support categories and the SDK list, action versions fixed to hashes
+**Still open**: everything marked *Owner* in section 8, a staging copy, deprecation headers, screens for retention policy, CSV export, support categories and the SDK list, action versions fixed to hashes
 (only actions by GitHub itself are used), an outside security review, and automation rules (postponed on purpose).
 
 ## How to read this

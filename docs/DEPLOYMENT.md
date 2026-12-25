@@ -63,6 +63,7 @@ the provider asks for one; if one does, stop and decide.
 - **Rotate the signing key**: put the old *public* key into `WP_JWT_PREVIOUS_PUBLIC_KEYS` for a day, set the new one.
 - **A key leaked**: revoke it on the product's page; it stops at once. For a user, end their sessions; tokens that were
   verified offline live 10 more minutes at most.
+- **Unusual use**: a mail comes when a product uses five times its usual day; the floors are `WP_ALERT_USAGE_*`.
 - **Queue**: failed jobs are on the page *Alerts and jobs*, with the reason and *Run again*.
 
 ## Repository settings for the owner

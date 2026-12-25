@@ -190,3 +190,15 @@ def test_generated_secrets_make_a_valid_production_configuration(monkeypatch: py
     monkeypatch.setenv("WP_ALLOW_PRIVATE_TARGETS", "false")
     settings = Settings()
     assert "\\n" not in settings.jwt_private_key.get_secret_value()
+
+
+def test_a_wrong_configuration_does_not_print_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import ValidationError
+
+    from wanger_platform.core.config import Settings
+
+    monkeypatch.setenv("WP_ENVIRONMENT", "production")
+    monkeypatch.setenv("WP_TICK_SECRET", "a-secret-that-must-stay-out-of-logs")
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+    assert "out-of-logs" not in str(caught.value)

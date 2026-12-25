@@ -12,7 +12,9 @@ DEV_SECRET = "development-only-secret-not-for-production"  # noqa: S105
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="WP_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_prefix="WP_", extra="ignore", hide_input_in_errors=True
+    )
 
     environment: Literal["development", "test", "staging", "production"] = "development"
     # The public origin of this service. It is also the OpenID Connect issuer, so it must never change casually.
@@ -28,7 +30,7 @@ class Settings(BaseSettings):
     secret_key: SecretStr = SecretStr(DEV_SECRET)
     # Older root secrets, comma separated: still able to decrypt, never used to encrypt.
     previous_secret_keys: Annotated[list[str], NoDecode] = []
-    # EC P-256 private key (PEM). Generate one with `wanger-platform generate-signing-key`.
+    # EC P-256 private key (PEM). Generate one with `wanger-platform generate-secrets`.
     jwt_private_key: SecretStr = SecretStr("")
     # Retired public keys (PEM, concatenated) that must stay in the JWKS until their tokens have expired.
     jwt_previous_public_keys: str = ""

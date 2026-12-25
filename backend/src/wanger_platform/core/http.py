@@ -60,7 +60,8 @@ def _finish(request: Request, response: Response) -> None:
     headers = response.headers
     headers["X-Request-ID"] = request.state.request_id
     headers.setdefault("X-Content-Type-Options", "nosniff")
-    headers.setdefault("Referrer-Policy", "no-referrer")
+    # Not "no-referrer": with it browsers send "Origin: null" with our own forms, and the form check refuses that.
+    headers.setdefault("Referrer-Policy", "same-origin")
     headers.setdefault("X-Frame-Options", "DENY")
     headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     headers.setdefault("Content-Security-Policy", DOCS_CSP if request.url.path == "/docs" else CSP)

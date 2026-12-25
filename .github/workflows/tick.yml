@@ -1,0 +1,16 @@
+# Free hosting sleeps when nobody visits. This wakes the platform so scheduled mail, clean-up and status checks run.
+# It does nothing until the owner sets the variable PLATFORM_URL and the secret WP_TICK_SECRET in the repository.
+name: Tick
+on:
+  schedule: [{ cron: "13,43 * * * *" }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    if: vars.PLATFORM_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          curl --fail --silent --show-error --max-time 120 --retry 2 --retry-all-errors -X POST -H "Authorization: Bearer $SECRET" "$URL/internal/tick"
+        env: { SECRET: "${{ secrets.WP_TICK_SECRET }}", URL: "${{ vars.PLATFORM_URL }}" }

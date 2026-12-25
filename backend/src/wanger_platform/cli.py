@@ -9,7 +9,7 @@ import secrets
 import signal
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+MIGRATIONS = Path(__file__).parent / "migrations"
 
 
 def migrate(revision: str = "head") -> None:
@@ -17,7 +17,7 @@ def migrate(revision: str = "head") -> None:
     from alembic.config import Config
 
     config = Config()
-    config.set_main_option("script_location", str(ROOT / "migrations"))
+    config.set_main_option("script_location", str(MIGRATIONS))
     (command.upgrade if revision == "head" else command.downgrade)(config, revision)
 
 

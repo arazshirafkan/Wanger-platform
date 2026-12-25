@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!dashboard/.env.development
 *.pem
 __pycache__/
 *.py[cod]

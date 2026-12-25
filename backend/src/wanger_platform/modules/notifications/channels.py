@@ -103,7 +103,8 @@ async def send_push(endpoint: str, p256dh: str, auth: str, message: dict[str, st
     """False when the browser's subscription is gone and should be deleted."""
     if not get_settings().vapid_private_key.get_secret_value():
         raise Permanent("web push is not configured")
-    body = webpush.encrypt(json.dumps(message, ensure_ascii=False).encode()[:3500], p256dh, auth)
+    message = {**message, "body": (message.get("body") or "")[:500]}  # one push record holds under 4 kB
+    body = webpush.encrypt(json.dumps(message, ensure_ascii=False).encode(), p256dh, auth)
     try:
         status = await outbound.request(
             "POST", endpoint, content=body, headers=webpush.vapid_headers(endpoint)

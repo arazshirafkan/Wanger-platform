@@ -47,8 +47,12 @@ class Browser(httpx.AsyncClient):
     async def submit(self, page: str, action: str | None = None, **fields: str) -> httpx.Response:
         form = await self.get(page)
         assert form.status_code == 200, form.text
+        # Browsers hide the origin of a form when its page asked for no referrer.
+        origin = "null" if form.headers["referrer-policy"] == "no-referrer" else ORIGIN
         return await self.post(
-            action or page.split("?")[0], data={"csrf": field(form.text, "csrf"), **fields}
+            action or page.split("?")[0],
+            data={"csrf": field(form.text, "csrf"), **fields},
+            headers={"Origin": origin},
         )
 
     async def log_in(self, email: str, password: str = PASSWORD) -> httpx.Response:

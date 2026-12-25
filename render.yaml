@@ -1,0 +1,36 @@
+# Render Blueprint: one free web service. The database is Neon's free plan, not Render's, because Render deletes free
+# databases after 30 days. Nothing here can cost money. `sync: false` values are entered in Render's dashboard.
+services:
+  - type: web
+    name: wanger-platform
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /healthz
+    envVars:
+      - { key: WP_ENVIRONMENT, value: production }
+      - { key: WP_DATABASE_URL, sync: false }
+      - { key: WP_PUBLIC_URL, sync: false }
+      - { key: WP_DASHBOARD_URL, sync: false }
+      - { key: WP_CORS_ORIGINS, sync: false }
+      - { key: WP_OWNER_EMAILS, sync: false }
+      - { key: WP_ADMIN_LOGIN_METHODS, value: google }
+      - { key: WP_SECRET_KEY, sync: false }
+      - { key: WP_JWT_PRIVATE_KEY, sync: false }
+      - { key: WP_TICK_SECRET, sync: false }
+      - { key: WP_VAPID_PRIVATE_KEY, sync: false }
+      - { key: WP_VAPID_PUBLIC_KEY, sync: false }
+      - { key: WP_VAPID_SUBJECT, sync: false }
+      - { key: WP_GOOGLE_CLIENT_ID, sync: false }
+      - { key: WP_GOOGLE_CLIENT_SECRET, sync: false }
+      - { key: WP_EMAIL_PROVIDER, value: resend }
+      - { key: WP_EMAIL_API_KEY, sync: false }
+      - { key: WP_EMAIL_FROM, sync: false }
+      - { key: WP_TELEGRAM_BOT_TOKEN, sync: false }
+      # Check after the first deployment that sessions show the visitor's network, then keep or correct this.
+      - { key: WP_TRUSTED_PROXY_HOPS, value: "1" }
+      # Neon's free plan has 100 compute hours a month: let the database sleep between looks at the queue.
+      - { key: WP_WORKER_IDLE_SECONDS, value: "900" }
+      - { key: WP_STATUS_CHECK_MINUTES, value: "15" }

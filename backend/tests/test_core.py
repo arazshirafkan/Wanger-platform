@@ -87,7 +87,7 @@ def test_the_models_match_the_migrations(_schema: None) -> None:
     from alembic.config import Config
 
     config = Config()
-    config.set_main_option("script_location", str(SOURCE.parents[1] / "migrations"))
+    config.set_main_option("script_location", str(SOURCE / "migrations"))
     command.check(config)
 
 

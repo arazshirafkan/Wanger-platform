@@ -1,0 +1,88 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: wanger, POSTGRES_PASSWORD: wanger, POSTGRES_DB: wanger_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U wanger" --health-interval 3s --health-retries 20
+    env: { WP_TEST_DATABASE_URL: "postgresql://wanger:wanger@localhost:5432/wanger_test" }
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy
+      # Includes the migration round trip, the module boundaries and the check that contracts/ is up to date.
+      - run: uv run pytest -q -n 4 --cov --cov-fail-under=88
+      - run: uv run pip-audit --skip-editable
+
+  sdks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - working-directory: sdks/python
+        run: uv sync --locked && uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest -q
+      - working-directory: sdks/typescript
+        run: |
+          npm ci
+          npm run generate && git diff --exit-code src/schema.ts
+          npm run check && npm test && npm run build
+          npm audit --audit-level=high
+
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: wanger, POSTGRES_PASSWORD: wanger, POSTGRES_DB: wanger_e2e }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U wanger" --health-interval 3s --health-retries 20
+    defaults: { run: { working-directory: dashboard } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm audit --audit-level=high
+      - run: npm test
+      - run: npm run build
+        env: { VITE_PLATFORM_URL: "http://localhost:8000" }
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: (cd ../backend && uv sync --locked) && node e2e/dashboard.e2e.mjs
+        env: { WP_DATABASE_URL: "postgresql://wanger:wanger@localhost:5432/wanger_e2e" }
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: docker build -t wanger-platform .
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner

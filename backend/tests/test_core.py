@@ -365,6 +365,9 @@ async def test_forwarded_addresses_need_a_trusted_proxy(monkeypatch: pytest.Monk
     assert client_ip(request("1.2.3.4")) == "10.0.0.9"
     monkeypatch.setattr(get_settings(), "trusted_proxy_hops", 1)
     assert client_ip(request("6.6.6.6, 1.2.3.4")) == "1.2.3.4", "the client cannot choose its address"
+    monkeypatch.setattr(get_settings(), "client_ip_header", "X-Forwarded-For")
+    assert client_ip(request("5.5.5.5")) == "5.5.5.5"
+    assert client_ip(request("nonsense")) == "10.0.0.9"
 
 
 def test_the_published_contract_is_current() -> None:

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     admin_login_methods: Annotated[list[str], NoDecode] = ["google"]
     # Number of reverse proxies in front of the service whose X-Forwarded-For entries can be trusted.
     trusted_proxy_hops: int = 0
+    # A header that the hosting's edge always overwrites with the visitor's address, such as CF-Connecting-IP. It wins
+    # over the hops. Only set it when nobody can reach the service around that edge.
+    client_ip_header: str = ""
     # Verified e-mail addresses that become platform owners when they sign in.
     owner_emails: Annotated[list[str], NoDecode] = []
 

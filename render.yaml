@@ -29,8 +29,8 @@ services:
       - { key: WP_EMAIL_API_KEY, sync: false }
       - { key: WP_EMAIL_FROM, sync: false }
       - { key: WP_TELEGRAM_BOT_TOKEN, sync: false }
-      # Check after the first deployment that sessions show the visitor's network, then keep or correct this.
-      - { key: WP_TRUSTED_PROXY_HOPS, value: "1" }
+      # Render's edge is Cloudflare. Check after the first deployment that "My account" shows your own network.
+      - { key: WP_CLIENT_IP_HEADER, value: CF-Connecting-IP }
       # Neon's free plan has 100 compute hours a month: let the database sleep between looks at the queue.
       - { key: WP_WORKER_IDLE_SECONDS, value: "900" }
       - { key: WP_STATUS_CHECK_MINUTES, value: "15" }

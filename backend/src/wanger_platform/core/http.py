@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import logging
 import re
@@ -33,7 +34,11 @@ DOCS_CSP = (
 
 def client_ip(request: Request) -> str:
     """The address the outermost trusted proxy saw. Entries further left are chosen by the client."""
-    hops = get_settings().trusted_proxy_hops
+    settings = get_settings()
+    hops = settings.trusted_proxy_hops
+    if settings.client_ip_header:
+        with contextlib.suppress(ValueError):
+            return str(ipaddress.ip_address(request.headers.get(settings.client_ip_header, "").strip()))
     if hops > 0:
         chain = [
             part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()

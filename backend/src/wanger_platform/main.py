@@ -47,7 +47,7 @@ async def run_worker(stop: asyncio.Event) -> None:
     await jobs.worker_loop(get_settings().worker_idle_seconds, stop)
 
 
-@jobs.handler("connect.flush_usage", every=timedelta(minutes=5))
+@jobs.handler("connect.flush_usage", every=timedelta(minutes=get_settings().status_check_minutes))
 async def _flush_usage(*_: object) -> None:
     await connect.flush_usage()
 

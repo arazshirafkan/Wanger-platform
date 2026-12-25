@@ -11,8 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from wanger_platform.core import ratelimit
+from wanger_platform.core import jobs, ratelimit
 from wanger_platform.core.clock import now
+from wanger_platform.core.config import get_settings
 from wanger_platform.core.errors import conflict, forbidden, not_found
 from wanger_platform.core.pagination import Page, Paging, paginate
 from wanger_platform.core.principal import Principal, SessionDep, audit, service, staff, user
@@ -404,6 +405,21 @@ async def report_cost(
             set_={"quantity": body.quantity, "cost_micros": body.cost_micros},
         )
     )
+    limit = get_settings().alert_daily_cost_usd
+    today = select(func.sum(ProviderCost.cost_micros)).where(
+        ProviderCost.product_slug == principal.product, ProviderCost.day == body.day
+    )
+    dollars = float(await session.scalar(today) or 0) / 1_000_000
+    if limit and dollars >= limit and body.day >= (now() - timedelta(days=1)).date():
+        key = f"cost:{principal.product}:{body.day}"
+        await jobs.alert(
+            session,
+            key,
+            "cost_high",
+            product=principal.product,
+            day=body.day.isoformat(),
+            amount=f"{dollars:.2f}",
+        )
     await session.commit()
 
 
@@ -492,7 +508,9 @@ async def grant_plan(
     subscription = await plans.subscribe(
         session, user_id, body.plan_code, provider="manual", period_end=until
     )
-    audit(session, request, principal, "subscription.granted", "user", user_id, **body.model_dump())
+    audit(session, request, principal, "subscription.granted", "user", user_id,
+        note=body.reason, plan=body.plan_code, days=body.days,
+    )  # fmt: skip
     await session.commit()
     await session.refresh(subscription)
     return subscription
@@ -532,7 +550,7 @@ async def adjust_credits(
         kind="adjustment",
         key=f"admin:{body.idempotency_key}",
         expires_at=expires,
-        details={"reason": body.reason, "by": str(principal.uid)},
+        details={"by": str(principal.uid)},
     )
     audit(
         session,
@@ -542,7 +560,7 @@ async def adjust_credits(
         "user",
         user_id,
         amount=body.amount,
-        reason=body.reason,
+        note=body.reason,
     )
     await session.commit()
     return _result(transaction)
@@ -578,6 +596,7 @@ async def put_override(
         user_id,
         product=product,
         feature=feature,
+        note=body.reason,
     )
     await session.commit()
 

@@ -92,6 +92,7 @@ class WebhookDelivery(Id, Created, Base):
     __table_args__ = (
         UniqueConstraint("endpoint_id", "event_id"),
         CheckConstraint("status IN ('pending', 'delivered', 'failed')", name="status"),
+        Index("ix_webhook_deliveries_event_id", "event_id"),
         SCHEMA,
     )
 

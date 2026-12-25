@@ -76,8 +76,7 @@ CI itself has not run yet: its commands were run by hand, one by one.
 
 ## 9 Stronger accounts
 
-- **Tasks** *C*: TOTP with recovery codes, passkeys, then staff without Google. **Database**: `identity.factors`.
-  **Endpoints**: `/v1/me/factors`. **Tests**: recovery, clock differences, replay. **Rollback**: factor optional.
+- **Done early**: TOTP with recovery codes, required for staff. **Tasks** *C*: passkeys.
   Also here: outside security review (*O*).
 
 ## 10 Outside developers and payments

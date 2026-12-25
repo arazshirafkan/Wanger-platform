@@ -120,3 +120,13 @@ class PushSubscription(Id, Created, Base):
     endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
     p256dh: Mapped[str] = mapped_column(String(120))
     auth: Mapped[str] = mapped_column(String(40))
+
+
+class MailBlock(Created, Base):
+    """An address that mail must not go to. Only a keyed hash is kept: the list is no address book."""
+
+    __tablename__ = "mail_blocks"
+    __table_args__ = (CheckConstraint("reason IN ('bounced', 'complained')", name="reason"), SCHEMA)
+
+    address_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(16))

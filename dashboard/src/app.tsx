@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 
+import { Operations, ProductConfig } from "./admin/operations.tsx";
 import { DeskTicket, Desk, User, Users } from "./admin/people.tsx";
 import { AdminHome, Analytics, Applications, Audit, OneProduct, Plans, Products, StatusDesk } from "./admin/platform.tsx";
 import { auth, PLATFORM, useApi } from "./lib/api.ts";
@@ -34,9 +35,11 @@ const ROUTES: Route[] = [
   { path: "/admin/tickets", title: ["میز پشتیبانی", "Support desk"], roles: ["support"], page: () => <Desk /> },
   { path: "/admin/tickets/:id", page: (id) => <DeskTicket id={id} /> },
   { path: "/admin/status", title: ["وضعیت سرویس‌ها", "Service status"], roles: ["admin"], page: () => <StatusDesk /> },
+  { path: "/admin/operations", title: ["هشدارها و کارها", "Alerts and jobs"], roles: ["admin"], page: () => <Operations /> },
+  { path: "/admin/config", title: ["پرچم‌ها و تنظیمات", "Flags and settings"], roles: ["admin"], page: () => <ProductConfig /> },
   { path: "/admin/analytics", title: ["آمار", "Analytics"], roles: ["analyst"], page: () => <Analytics /> },
   { path: "/admin/applications", title: ["برنامه‌های بیرونی", "Outside applications"], roles: ["admin"], page: () => <Applications /> },
-  { path: "/admin/audit", title: ["گزارش کارها", "Audit log"], roles: ["admin"], page: () => <Audit /> },
+  { path: "/admin/audit", title: ["گزارش کارها", "Audit log"], roles: ["owner"], page: () => <Audit /> },
 ];
 
 export function match(path: string): { route: Route; id: string } | undefined {
@@ -123,7 +126,7 @@ function Layout() {
   useEffect(() => setOpen(false), [path]);
 
   const mine = ROUTES.filter((route) => route.title && !route.roles);
-  const theirs = ROUTES.filter((route) => route.roles && (roles.has("owner") || roles.has("admin") || route.roles.some((role) => roles.has(role))));
+  const theirs = ROUTES.filter((route) => route.roles && (roles.has("owner") || (roles.has("admin") && !route.roles.includes("owner")) || route.roles.some((role) => roles.has(role))));
   const links = (routes: Route[]) =>
     routes.map((route) => (
       <Link key={route.path} to={route.path}>

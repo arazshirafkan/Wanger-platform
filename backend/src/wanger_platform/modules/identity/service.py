@@ -17,6 +17,7 @@ from wanger_platform.core.clock import now
 from wanger_platform.core.config import get_settings
 from wanger_platform.core.errors import AppError, conflict, forbidden, invalid, not_found
 from wanger_platform.core.http import ip_prefix
+from wanger_platform.core.models import AuditEntry, AuditNote, Job
 from wanger_platform.core.principal import Principal
 from wanger_platform.core.security import (
     encrypt,
@@ -26,12 +27,13 @@ from wanger_platform.core.security import (
     password_needs_rehash,
     verify_password,
 )
-from wanger_platform.modules.identity import throttle
+from wanger_platform.modules.identity import factors, throttle
 from wanger_platform.modules.identity.google import GoogleProfile
 from wanger_platform.modules.identity.models import (
     AuthorizationCode,
     Consent,
     Identity,
+    KnownDevice,
     LoginThrottle,
     Membership,
     OneTimeToken,
@@ -56,6 +58,22 @@ _COMMON = {"password12", "password123", "1234567890", "qwertyuiop", "iloveyou12"
 class Device:
     ip: str
     user_agent: str
+    # The browser's long-lived random cookie, to recognise it at the next sign-in.
+    cookie: str = ""
+
+    @property
+    def summary(self) -> str:
+        """Fixed words only: the raw text is chosen by whoever signs in and must not reach a mail."""
+        systems = ("iPhone", "iPad", "Android", "Windows", "Mac OS", "Linux")
+        browsers = {
+            "Edg/": "Edge",
+            "OPR/": "Opera",
+            "Firefox/": "Firefox",
+            "Chrome/": "Chrome",
+            "Safari/": "Safari",
+        }
+        system = next((s for s in systems if s in self.user_agent), "?")
+        return f"{next((b for mark, b in browsers.items() if mark in self.user_agent), '?')} · {system}"
 
     @property
     def fields(self) -> dict[str, str]:
@@ -180,9 +198,8 @@ async def reset_password(session: AsyncSession, token: str, password: str, devic
     await system_mail(session, user, "password_changed")
 
 
-async def password_login(
-    session: AsyncSession, email: str, password: str, device: Device
-) -> tuple[User, str]:
+async def password_login(session: AsyncSession, email: str, password: str, device: Device) -> User:
+    """Checks the password only. The caller asks for the second factor, if there is one, and opens the session."""
     email = email.lower()
     await throttle.check(session, email, device.ip)
     user = await session.scalar(select(User).where(User.email == email))
@@ -200,10 +217,10 @@ async def password_login(
     await throttle.succeed(session, email, device.ip)
     if user.password_hash and password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
-    return user, await open_session(session, user, "password", device)
+    return user
 
 
-async def google_login(session: AsyncSession, profile: GoogleProfile, locale: str, device: Device) -> str:
+async def google_login(session: AsyncSession, profile: GoogleProfile, locale: str, device: Device) -> User:
     identity = await session.scalar(
         select(Identity).where(Identity.provider == "google", Identity.external_id == profile.subject)
     )
@@ -232,7 +249,7 @@ async def google_login(session: AsyncSession, profile: GoogleProfile, locale: st
                 raise conflict("google_account_conflict", "Another Google account is linked to this address")
         session.add(Identity(user_id=user.id, provider="google", external_id=profile.subject))
         record(session, user.id, "google_linked", device)
-    return await open_session(session, user, "google", device)
+    return user
 
 
 # --- sessions ---------------------------------------------------------------------------------------------------
@@ -254,6 +271,7 @@ async def open_session(session: AsyncSession, user: User, method: str, device: D
         )
     )
     record(session, user.id, "login", device, method=method)
+    await _recognise(session, user, device)
     if user.email in {e.lower() for e in get_settings().owner_emails} and user.email_verified_at:
         await session.execute(
             insert(RoleAssignment)
@@ -261,6 +279,37 @@ async def open_session(session: AsyncSession, user: User, method: str, device: D
             .on_conflict_do_nothing()
         )
     return raw
+
+
+async def _recognise(session: AsyncSession, user: User, device: Device) -> None:
+    """Mail the owner when a browser signs in that this account has never seen. The first one is no news."""
+    if not device.cookie:
+        return
+    known = await session.scalar(
+        update(KnownDevice)
+        .where(KnownDevice.user_id == user.id, KnownDevice.token_hash == hash_token(device.cookie))
+        .values(last_seen_at=now())
+        .returning(KnownDevice.user_id)
+    )
+    if known is not None:
+        return
+    earlier = await session.scalar(select(KnownDevice.user_id).where(KnownDevice.user_id == user.id).limit(1))
+    await session.execute(
+        insert(KnownDevice)
+        .values(user_id=user.id, token_hash=hash_token(device.cookie))
+        .on_conflict_do_nothing()
+    )
+    if earlier is not None:
+        record(session, user.id, "new_device", device)
+        await system_mail(
+            session,
+            user,
+            "new_device",
+            device=device.summary,
+            network=ip_prefix(device.ip) or "?",
+            time=now().strftime("%Y-%m-%d %H:%M UTC"),
+            link=f"{get_settings().public_url}/account",
+        )
 
 
 def _live(moment: datetime) -> Any:
@@ -457,14 +506,48 @@ _IMPLIES = {"owner": {"owner", "admin", "support", "analyst"}, "admin": {"admin"
 
 
 async def staff_access(session: AsyncSession, principal: Principal, wanted: frozenset[str]) -> Principal:
-    if principal.auth_method not in get_settings().admin_login_methods and get_settings().is_deployed:
-        raise forbidden("Sign in with Google to use administration", "stronger_login_required")
+    strong = set(principal.auth_method.split("+")) & set(get_settings().admin_login_methods)
+    if not strong and get_settings().is_deployed:
+        raise forbidden(
+            "Switch on two-step verification on your account page to use administration",
+            "stronger_login_required",
+        )
     matching = [r for r in await roles_of(session, principal.uid) if _IMPLIES.get(r.role, {r.role}) & wanted]
     if not matching:
         raise forbidden("Your account does not have the required role", "missing_role")
     everywhere = any(r.product_slug is None for r in matching)
     products = None if everywhere else frozenset(r.product_slug for r in matching if r.product_slug)
     return replace(principal, staff_products=products)
+
+
+async def staff_with(session: AsyncSession, roles: tuple[str, ...], product: str | None) -> list[User]:
+    """Active people with one of these roles, for the whole platform or for this product."""
+    everywhere = RoleAssignment.product_slug.is_(None)
+    query = (
+        select(User)
+        .where(
+            User.status == "active",
+            User.id.in_(
+                select(RoleAssignment.user_id).where(
+                    RoleAssignment.role.in_(roles),
+                    everywhere
+                    if product is None
+                    else or_(everywhere, RoleAssignment.product_slug == product),
+                )
+            ),
+        )
+        .order_by(User.id)
+        .limit(20)
+    )
+    return list((await session.scalars(query)).all())
+
+
+async def reset_second_factor(session: AsyncSession, user: User) -> None:
+    """For somebody who lost the phone and the recovery codes. Whoever calls this has checked who is asking."""
+    await factors.remove(session, user.id)
+    await revoke_sessions(session, user.id)
+    record(session, user.id, "second_factor_reset", None)
+    await system_mail(session, user, "second_factor_off", link=f"{get_settings().public_url}/account")
 
 
 async def set_role(session: AsyncSession, user_id: uuid.UUID, role: str, product: str | None) -> None:
@@ -519,6 +602,16 @@ async def delete_account(session: AsyncSession, user_id: uuid.UUID) -> None:
 
 
 async def _erase(session: AsyncSession, user_id: uuid.UUID) -> None:
+    # Failed mail waits for a retry with its address; the staff has no reason to repeat it now.
+    email = await session.scalar(select(User.email).where(User.id == user_id))
+    if email:
+        await session.execute(delete(Job).where(Job.status == "dead", Job.payload["to"].astext == email))
+    notes = select(AuditEntry.id).where(
+        AuditEntry.target_type == "user", AuditEntry.target_id == str(user_id)
+    )
+    await session.execute(
+        delete(AuditNote).where(or_(AuditNote.user_id == user_id, AuditNote.audit_id.in_(notes)))
+    )
     await session.execute(delete(User).where(User.id == user_id))  # everything else cascades
 
 
@@ -536,6 +629,7 @@ async def _export(session: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
         "locale": user.locale,
         "created_at": user.created_at,
         "identities": [{"provider": i.provider, "id": i.external_id} for i in identities],
+        "second_factor": await factors.active(session, user_id),
         "products": list(products),
         "sessions": [
             {"created_at": s.created_at, "user_agent": s.user_agent, "network": s.ip_prefix}
@@ -581,6 +675,7 @@ async def _cleanup(session: AsyncSession, _: dict[str, Any]) -> None:
     await session.execute(
         delete(SecurityEvent).where(SecurityEvent.created_at < moment - timedelta(days=365))
     )
+    await session.execute(delete(KnownDevice).where(KnownDevice.last_seen_at < moment - timedelta(days=400)))
     await session.execute(
         delete(User).where(
             User.email.is_not(None),

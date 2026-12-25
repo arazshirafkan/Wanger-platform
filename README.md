@@ -1,7 +1,7 @@
 # Wanger Platform
 
 The shared services of the Wanger products: one account, one credit balance, one support desk. One FastAPI application
-on one PostgreSQL database, built from eight modules with strict borders.
+on one PostgreSQL database, built from ten modules with strict borders.
 
 | Module | What it does |
 |---|---|
@@ -13,6 +13,8 @@ on one PostgreSQL database, built from eight modules with strict borders.
 | **Status** (`status`) | Checks, heartbeats, incidents, public status page |
 | **Analytics** (`analytics`) | Declared events only, pseudonymous, daily counts, retention |
 | **Developer platform** (`developer`) | Accounts, applications, sandbox, review, SDK registry |
+| **Config** (`config`) | Feature flags with an emergency switch, settings per product |
+| **Operations** (`operations`) | Alerts to the staff, failed jobs |
 
 `backend/` the service · `dashboard/` user and staff web app (Persian and English) · `sdks/` Python and TypeScript ·
 `contracts/` the published API · `infrastructure/` backup and restore · `docs/` audit, design and plans.
@@ -37,7 +39,8 @@ Without a mail provider, mails are printed in the terminal: that is where the co
 
 ## Read next
 
-- [Report (Persian, all 19 sections)](docs/REPORT.fa.md) · [Deployment on free plans](docs/DEPLOYMENT.md)
+- [Report (Persian, all 19 sections)](docs/REPORT.fa.md) · [Deployment on free plans](docs/DEPLOYMENT.md) ·
+  [When something breaks](docs/INCIDENTS.md)
 - [1 Audit](docs/01-ecosystem-audit.md) · [2 Decisions](docs/02-architecture-decisions.md) ·
   [3 Architecture](docs/03-system-architecture.md) · [4 Database](docs/04-database-design.md) ·
   [5 Security](docs/05-security-assessment.md) · [6 Integration matrix](docs/06-integration-matrix.md) ·

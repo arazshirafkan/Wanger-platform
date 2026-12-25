@@ -34,6 +34,8 @@ MAY_IMPORT = {
     "status": {"identity", "connect"},
     "analytics": {"identity", "connect"},
     "developer": {"identity", "connect"},
+    "config": {"identity", "connect"},
+    "operations": {"identity"},
 }
 
 
@@ -76,9 +78,10 @@ def test_no_foreign_key_crosses_a_schema() -> None:
 def test_every_module_with_user_data_joins_the_lifecycle() -> None:
     from wanger_platform.core import lifecycle
 
+    # "core" holds staff notes about users: identity erases them, and an export must not show them.
     owners = {
         t.schema for t in Base.metadata.tables.values() if {"user_id", "owner_id"} & set(t.columns.keys())
-    }
+    } - {"core"}
     assert owners <= set(lifecycle._erasers) and owners <= set(lifecycle._exporters)
 
 
@@ -279,6 +282,7 @@ async def test_every_operation_needs_credentials_unless_listed(world: World, app
         "GET /healthz",
         "GET /readyz",
         "POST /v1/payments/{provider}/events",
+        "POST /v1/mail/{provider}/events",
     }
     unprotected = set()
     for path, operations in app.openapi()["paths"].items():

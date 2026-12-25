@@ -99,6 +99,41 @@ MAILS: dict[str, dict[str, tuple[str, str]]] = {
             "Your password was changed and all devices were signed out. If this was not you, reset it now:\n\n{link}",
         ),
     },
+    "new_device": {
+        "fa": (
+            "ورود به حساب Wanger از دستگاهی تازه",
+            "با دستگاهی که پیش‌تر ندیده بودیم به حساب شما وارد شدند:\n\n{device}\nشبکه: {network}\nزمان: {time}\n\n"
+            "اگر خودتان بودید، کاری لازم نیست. اگر نه، در این صفحه از همه‌ی دستگاه‌ها خارج شوید و رمز را عوض کنید:\n\n{link}",
+        ),
+        "en": (
+            "New device on your Wanger account",
+            "A device we had not seen before signed in to your account:\n\n{device}\nNetwork: {network}\nTime: {time}\n\n"
+            "If it was you, there is nothing to do. If not, sign out all devices here and change your password:\n\n{link}",
+        ),
+    },
+    "second_factor_on": {
+        "fa": (
+            "ورود دومرحله‌ای روشن شد",
+            "از این پس ورود به حساب Wanger شما کد هم می‌خواهد. اگر کار شما نبود، همین حالا حساب را بررسی کنید:\n\n{link}",
+        ),
+        "en": (
+            "Two-step verification is on",
+            "Signing in to your Wanger account now needs a code too. If this was not you, check your account now:\n\n{link}",
+        ),
+    },
+    "second_factor_off": {
+        "fa": (
+            "ورود دومرحله‌ای خاموش شد",
+            "ورود به حساب Wanger شما دیگر کد نمی‌خواهد. اگر کار شما نبود، رمز را عوض کنید و دوباره روشنش کنید:\n\n{link}",
+        ),
+        "en": (
+            "Two-step verification is off",
+            "Signing in to your Wanger account no longer needs a code. If this was not you, change your password and "
+            "switch it on again:\n\n{link}",
+        ),
+    },
+    # To the staff. The operations module writes the words.
+    "alert": {"fa": ("[Wanger] {title}", "{body}\n\n{link}"), "en": ("[Wanger] {title}", "{body}\n\n{link}")},
     "account_deleted": {
         "fa": ("حساب Wanger شما حذف شد", "حساب شما و داده‌های آن حذف شد. از همراهی شما ممنونیم."),
         "en": ("Your Wanger account was deleted", "Your account and its data were deleted. Thank you."),

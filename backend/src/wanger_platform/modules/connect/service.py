@@ -34,7 +34,7 @@ from wanger_platform.modules.connect.models import (
 
 EVENT_TYPE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,4}$")
 # Written by the platform itself; products cannot forge them.
-RESERVED_PREFIXES = ("user.", "subscription.", "credits.", "ticket.", "incident.", "webhook.")
+RESERVED_PREFIXES = ("user.", "subscription.", "credits.", "ticket.", "incident.", "webhook.", "config.")
 MAX_ENDPOINTS = 5
 DISABLE_AFTER = 20  # consecutive deliveries that failed for good
 

@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -50,6 +51,16 @@ async function until(check, what) {
   }
   throw new Error(`waited too long for ${what}`);
 }
+
+const steps = (count) => {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigUInt64BE(BigInt(count));
+  return bytes;
+};
+const fromBase32 = (text) => {
+  const bits = [...text].map((letter) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(letter).toString(2).padStart(5, "0")).join("");
+  return Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+};
 
 const browser = await chromium.launch();
 const problems = [];
@@ -173,12 +184,58 @@ try {
   await owner.locator(".chart .readout strong").first().waitFor();
   await shot(owner, "analytics");
 
-  for (const name of ["Overview", "Users", "Service status", "Outside applications", "Audit log", "My account", "Developers"]) {
+  for (const name of ["Overview", "Users", "Service status", "Outside applications", "Audit log", "Alerts and jobs", "My account", "Developers"]) {
     await menu(owner, name);
     await owner.locator("main h1").waitFor();
     await owner.waitForLoadState("networkidle");
     assert.equal(await owner.locator("main > .error, main .card > .error").count(), 0, name);
   }
+  // A flag and a setting from the dashboard to the product.
+  await menu(owner, "Flags and settings");
+  await owner.getByLabel("Product").selectOption({ label: "Wanger Academy" });
+  await owner.getByText("Add or change a flag").click();
+  const flag = owner.locator("details", { hasText: "Add or change a flag" });
+  await flag.getByLabel(/^Key/).fill("new_menu");
+  await flag.getByRole("button", { name: "Save flag" }).click();
+  await owner.getByRole("cell", { name: "new_menu" }).waitFor();
+  await owner.getByText("Add or change a setting").click();
+  const setting = owner.locator("details", { hasText: "Add or change a setting" });
+  await setting.getByLabel(/^Key/).fill("limits");
+  await setting.getByLabel("Value").fill('{"daily": 5}');
+  await setting.getByRole("button", { name: "Save setting" }).click();
+  await owner.getByRole("cell", { name: '{"daily":5}' }).waitFor();
+  await shot(owner, "config");
+
+  // A job that failed can be seen and run again.
+  sql("INSERT INTO core.jobs (id, kind, payload, status, attempts, max_attempts, run_at, last_error) VALUES (gen_random_uuid(), 'status.check', '{}', 'dead', 5, 5, now(), 'ValueError: example')");
+  await menu(owner, "Alerts and jobs");
+  await owner.getByRole("cell", { name: "ValueError: example" }).waitFor();
+  await shot(owner, "operations");
+  await owner.getByRole("button", { name: "Run again" }).click();
+  await owner.getByText("No job has failed.").waitFor();
+
+  // Two-step verification, with a code made like an authenticator app makes it.
+  await user.goto(`${API}/account?lang=en`);
+  await user.locator("form[action='/account/factor-start'] button").click();
+  const secret = await user.locator(".secret").textContent();
+  await shot(user, "second-factor");
+  const code = () => {
+    const digest = createHmac("sha1", fromBase32(secret)).update(steps(Math.floor(Date.now() / 30_000))).digest();
+    return String((digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+  };
+  await user.fill("[name=code]", code());
+  await user.locator("form[action='/account/factor-confirm'] button").click();
+  const recovery = (await user.locator(".codes").innerText()).split("\n")[0];
+  const again = await visitor();
+  await again.goto(`${API}/login?lang=en`);
+  await again.fill("[name=email]", "user@example.com");
+  await again.fill("[name=password]", PASSWORD);
+  await again.click("form[action^='/login'] button, main form button:not(.secondary)");
+  await again.fill("[name=code]", recovery);
+  await shot(again, "code");
+  await again.locator("form[action='/login/code'] button").click();
+  await again.waitForURL(/\/account/);
+
   await menu(owner, "Users");
   await owner.getByRole("link", { name: "user@example.com" }).click();
   await owner.getByText("Adjust credits").click();
@@ -189,6 +246,7 @@ try {
   await owner.locator(".tile", { hasText: "400" }).waitFor();
 
   // Persian, on a phone, with nothing wider than the screen.
+  await user.goto(SITE);
   await user.setViewportSize({ width: 390, height: 844 });
   await user.getByRole("button", { name: "Menu" }).click();
   await user.getByRole("button", { name: "فارسی" }).click();

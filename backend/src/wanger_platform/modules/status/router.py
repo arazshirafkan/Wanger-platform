@@ -272,16 +272,17 @@ async def _check_components(session: SessionDep, principal: Principal, slugs: li
         raise invalid("unknown_component", "A component does not exist", components=unknown)
 
 
+async def _own_components(session: SessionDep, principal: Principal) -> list[str]:
+    query = select(Component.slug).where(Component.product_slug.in_(principal.staff_products or ()))
+    return list(await session.scalars(query))
+
+
 @router.get("/v1/admin/status/incidents", response_model=list[IncidentOut], tags=["Administration"])
 async def list_incidents(session: SessionDep, principal: Principal = staff("admin", "support")) -> Any:
     rows = (await session.scalars(select(Incident).order_by(Incident.id.desc()).limit(100))).all()
     if principal.staff_products is None:
         return rows
-    own = set(
-        await session.scalars(
-            select(Component.slug).where(Component.product_slug.in_(principal.staff_products))
-        )
-    )
+    own = set(await _own_components(session, principal))
     return [i for i in rows if own & set(i.components)]
 
 
@@ -325,6 +326,8 @@ async def update_incident(
 @router.get("/v1/admin/status/maintenance", response_model=list[MaintenanceOut], tags=["Administration"])
 async def list_maintenance(session: SessionDep, principal: Principal = staff("admin", "support")) -> Any:
     query = select(Maintenance).order_by(Maintenance.starts_at.desc()).limit(50)
+    if principal.staff_products is not None:
+        query = query.where(Maintenance.components.overlap(await _own_components(session, principal)))
     return (await session.scalars(query)).all()
 
 

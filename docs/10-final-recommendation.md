@@ -33,14 +33,14 @@ start a second centre.**
 | Area | Score | Why not more |
 |---|---|---|
 | Architecture readiness | 8 | Borders are enforced; not proven by a real product |
-| Security readiness | 6 | Good tests, no outside review, no second factor of our own |
+| Security readiness | 7 | Good tests, own second factor; no outside review |
 | Scalability | 6 | One process, limits in memory; the way to more is known |
 | Maintainability | 8 | Strict types, tests, one repository; one maintainer |
 | Cost efficiency | 9 | $0 now; free limits can stop writes |
 | Integration readiness | 6 | SDKs and contract exist; no product integrated |
-| Operational readiness | 4 | Not deployed; no alarms; restore tried only locally |
+| Operational readiness | 6 | Alerts, nightly backup and rollback are built and tested; never deployed |
 
 ## Not built, on purpose
 
-Payments, second factor and passkeys, mobile push, AI answers in support (interface only), quiet hours for
+Payments, passkeys, automation rules (webhooks cover the need until a product asks), mobile push, AI answers in support (interface only), quiet hours for
 notifications, a shared rate-limit store, object storage for attachments.

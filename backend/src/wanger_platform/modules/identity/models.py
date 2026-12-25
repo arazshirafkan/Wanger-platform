@@ -212,6 +212,38 @@ class OneTimeToken(Created, Base):
     expires_at: Mapped[datetime]
 
 
+class SecondFactor(Created, Base):
+    """The authenticator app. Without `confirmed_at` the person has not finished setting it up."""
+
+    __tablename__ = "second_factors"
+    __table_args__ = (SCHEMA,)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(_user_fk(), primary_key=True)
+    secret_encrypted: Mapped[str] = mapped_column(String(300))
+    # The newest accepted time step: a code works once.
+    last_step: Mapped[int] = mapped_column(Integer, default=0)
+    confirmed_at: Mapped[datetime | None]
+
+
+class RecoveryCode(Created, Base):
+    __tablename__ = "recovery_codes"
+    __table_args__ = (Index("ix_recovery_codes_user_id", "user_id"), SCHEMA)
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(_user_fk())
+
+
+class KnownDevice(Created, Base):
+    """A browser that has signed in to this account before, recognised by a random cookie."""
+
+    __tablename__ = "known_devices"
+    __table_args__ = (SCHEMA,)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(_user_fk(), primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class SecurityEvent(Id, Created, Base):
     """The user's own security history (sign-ins, password changes, revoked devices)."""
 

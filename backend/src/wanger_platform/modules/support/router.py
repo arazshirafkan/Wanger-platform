@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import undefer
 
-from wanger_platform.core import ratelimit
+from wanger_platform.core import jobs, ratelimit
 from wanger_platform.core.clock import now
 from wanger_platform.core.errors import forbidden, not_found
 from wanger_platform.core.pagination import Page, Paging, paginate
@@ -163,6 +163,9 @@ async def open_ticket(body: TicketIn, session: SessionDep, principal: Principal 
         subject=body.subject,
         body=body.body,
     )
+    # At most one message an hour and product: a wave of tickets must not become a wave of mail.
+    key = f"tickets:{ticket.product_slug}:{now():%Y-%m-%dT%H}"
+    await jobs.alert(session, key, "new_ticket", product=ticket.product_slug)
     await session.commit()
     await session.refresh(ticket)
     return ticket
@@ -373,7 +376,11 @@ async def staff_download(
 
 @router.put("/v1/admin/support/categories/{slug}", status_code=204, tags=["Administration"])
 async def put_category(
-    slug: str, body: CategoryIn, session: SessionDep, principal: Principal = staff("admin")
+    slug: str,
+    body: CategoryIn,
+    request: Request,
+    session: SessionDep,
+    principal: Principal = staff("admin"),
 ) -> None:
     if principal.staff_products is not None:
         raise forbidden("This needs a role on the whole platform", "missing_role")
@@ -382,4 +389,5 @@ async def put_category(
         session.add(Category(slug=slug[:40], **body.model_dump()))
     else:
         category.name_fa, category.name_en, category.active = body.name_fa, body.name_en, body.active
+    audit(session, request, principal, "support_category.saved", "support_category", slug[:40])
     await session.commit()

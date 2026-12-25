@@ -1,6 +1,6 @@
 # 4. Database design
 
-PostgreSQL 16, nine schemas, 57 tables, one migration (`0001`). Rules:
+PostgreSQL 16, eleven schemas, 67 tables, two migrations. Rules:
 
 - Ids are UUIDv7: they sort by time and do not reveal counts. Times are `timestamptz` in UTC.
 - **No foreign key crosses a schema.** Modules share plain `user_id` and `product_slug`. Deleting a person runs every

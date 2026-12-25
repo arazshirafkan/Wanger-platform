@@ -247,7 +247,7 @@ const TONES: Record<string, "good" | "warning" | "critical"> = {
   active: "good", approved: "good", operational: "good", resolved: "good", live: "good", ok: "good",
   open: "warning", degraded: "warning", maintenance: "warning", pending: "warning", submitted: "warning", in_review: "warning",
   waiting_for_user: "warning", monitoring: "warning", identified: "warning", investigating: "critical", planned: "warning",
-  suspended: "critical", down: "critical", disabled: "critical", revoked: "critical", blocked: "critical", urgent: "critical",
+  suspended: "critical", down: "critical", disabled: "critical", revoked: "critical", blocked: "critical", urgent: "critical", critical: "critical",
 };
 const STATES: Record<string, [string, string]> = {
   active: ["فعال", "Active"], approved: ["تأییدشده", "Approved"], operational: ["برقرار", "Operational"], resolved: ["حل‌شده", "Resolved"],

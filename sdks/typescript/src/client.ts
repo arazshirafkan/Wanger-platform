@@ -6,7 +6,11 @@ type Schemas = components["schemas"];
 export type Entitlement = Schemas["EntitlementOut"];
 export type CreditResult = Schemas["CreditResult"];
 export type ServiceUser = Schemas["ServiceUser"];
+export type Config = Schemas["ConfigOut"];
 type Values = Record<string, string | number>;
+
+const CONFIG_SECONDS = 60;
+const CONFIG_USERS = 5_000;
 
 /** For a product's server or bot. Keep the API key on the server; it must never reach a browser. */
 export class WangerPlatform {
@@ -21,6 +25,49 @@ export class WangerPlatform {
       this.#send<ServiceUser>("POST", "/v1/users/telegram/link", { telegram_user_id, code }),
     get: (userId: string) => this.#send<ServiceUser>("GET", `/v1/users/${encodeURIComponent(userId)}`),
   };
+
+  readonly #config = new Map<string, { value?: Config; until: number; loading?: Promise<void> }>();
+
+  /** The product's flags and settings as they are now. Without a user, only features released to everybody are on. */
+  config(userId?: string) {
+    return this.#send<Config>("GET", `/v1/config${userId ? `?user_id=${encodeURIComponent(userId)}` : ""}`);
+  }
+
+  /**
+   * Is a feature on for this user? Asks the platform at most once a minute per user. While the platform is away the
+   * last answer counts, or `fallback` if there is none; this never throws.
+   */
+  async flag(key: string, userId?: string, fallback = false): Promise<boolean> {
+    const config = await this.#cachedConfig(userId);
+    // A flag that does not exist is off, but only the platform can say so.
+    return config ? (config.flags[key] ?? false) : fallback;
+  }
+
+  async setting<T>(key: string, fallback: T): Promise<T> {
+    const settings = (await this.#cachedConfig())?.settings ?? {};
+    return Object.hasOwn(settings, key) ? (settings[key] as T) : fallback;
+  }
+
+  async #cachedConfig(userId?: string): Promise<Config | undefined> {
+    const id = userId ?? "";
+    let kept = this.#config.get(id);
+    if (!kept) {
+      if (this.#config.size >= CONFIG_USERS) this.#config.delete(this.#config.keys().next().value!);
+      this.#config.set(id, (kept = { until: 0 }));
+    }
+    const entry = kept;
+    if (Date.now() >= entry.until) {
+      entry.loading ??= this.config(userId)
+        .then((value) => void (entry.value = value), () => undefined)
+        .finally(() => {
+          // After a failure too: an outage must not make every call wait.
+          entry.until = Date.now() + CONFIG_SECONDS * 1000;
+          entry.loading = undefined;
+        });
+      await entry.loading;
+    }
+    return entry.value;
+  }
 
   readonly entitlements = {
     check: (user_id: string, feature: string, quantity = 1) =>

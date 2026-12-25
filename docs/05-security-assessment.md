@@ -14,7 +14,7 @@ flowchart LR
   A --> D[(Database)]
   A -->|only public addresses| W[Webhook targets]
   P[Product server] -->|scoped key| A
-  S[Staff] -->|Google sign-in + role| A
+  S[Staff] -->|two-step verification + role| A
 ```
 
 ## Threats and answers (STRIDE)
@@ -39,8 +39,10 @@ flowchart LR
 | Staff abuse | Reason required, audit log, last owner protected, roles per product | tests |
 | Sensitive product revealed on a lock screen | Neutral text outside the inbox | test |
 
-Staff can enter only after a Google sign-in when deployed. That moves the second factor to Google: **the owner must
-require 2-step verification on staff accounts; the code cannot check it.**
+Staff can enter only after two-step verification when deployed: a code from an authenticator app (RFC 6238) or a
+recovery code. Codes work once, wrong ones are throttled in the database, secrets are encrypted, and switching it on
+needs a recent sign-in. It does not protect against a fake sign-in page that passes the code on; passkeys would.
+A sign-in from an unknown browser is mailed to the owner of the account.
 
 ## Privacy
 
@@ -53,9 +55,9 @@ written**: that needs a lawyer.
 | Risk | Probability | Impact | Severity | Mitigation | Verification method |
 |---|---|---|---|---|---|
 | A flaw in our own identity code | Medium | Critical | **High** | Small standard subset, tests, CodeQL | Outside review before paid users |
-| The single database is lost | Low | Critical | **High** | Encrypted weekly backup, tested restore script | Restore drill each quarter |
+| The single database is lost | Low | Critical | **High** | Nightly encrypted backup, restored and compared each time | Restore drill each quarter |
 | Signing key or root secret leaks | Low | Critical | **High** | Only in the host's settings; rotation without downtime | Rotation drill |
-| Staff Google account taken over | Medium | High | **High** | 2-step verification, few owners, audit log | Quarterly role review |
+| Staff account taken over | Medium | High | **High** | Own two-step verification, few owners, audit log | Quarterly role review |
 | Couples: access model and drift from `main` | see private report | High | **High** | Repair before integration | Tests with two foreign accounts |
 | One process: denial of service, slow Argon2 | Medium | Medium | Medium | Rate limits, hosting edge | Load test on the real host |
 | Wrong visitor address behind the host | Medium | Medium | Medium | `WP_CLIENT_IP_HEADER` | Check after deployment |

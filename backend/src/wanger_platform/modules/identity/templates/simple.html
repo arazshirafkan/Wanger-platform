@@ -8,6 +8,7 @@
 {% for key, value in hidden.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
 {% if ask == 'email' %}<label>{{ t.email }}<input name="email" type="email" autocomplete="username" dir="ltr" required></label>{% endif %}
 {% if ask == 'password' %}<label>{{ t.new_password }} <small>{{ t.password_hint }}</small><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" dir="ltr" required></label>{% endif %}
+{% if ask == 'code' %}<label>{{ t.code }}<input name="code" autocomplete="one-time-code" dir="ltr" maxlength="20" required autofocus></label>{% endif %}
 <button>{{ button }}</button></form>{% endif %}
 {% if location %}<p><a class="button" href="{{ location }}">{{ t.continue }}</a></p>{% endif %}
 {% if link %}<p><a href="{{ link }}">{{ link_text }}</a></p>{% endif %}

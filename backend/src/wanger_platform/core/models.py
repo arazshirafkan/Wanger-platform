@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Index, Integer, String, Text, func, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -46,3 +47,28 @@ class AuditEntry(Id, Created, Base):
     target_id: Mapped[str] = mapped_column(String(80))
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     request_id: Mapped[str | None] = mapped_column(String(128))
+
+
+class AuditNote(Created, Base):
+    """The free text of an audit entry. People write names into it, so unlike the entry it can be erased."""
+
+    __tablename__ = "audit_notes"
+    __table_args__ = (Index("ix_audit_notes_user_id", "user_id"), {"schema": "core"})
+
+    audit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("core.audit_log.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Whom the text is about, if it is about a user.
+    user_id: Mapped[uuid.UUID | None]
+    text: Mapped[str] = mapped_column(String(500))
+
+
+class SchemaState(Base):
+    """One row. Lets an older release decide whether it can work with a newer database (see cli.migrate)."""
+
+    __tablename__ = "schema_state"
+    __table_args__ = (CheckConstraint("id = 1", name="one_row"), {"schema": "core"})
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    # The oldest migration whose release still works. Raise it in a migration that removes something.
+    oldest_compatible: Mapped[str] = mapped_column(String(32))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -20,18 +21,20 @@ from wanger_platform.core.scopes import PLATFORM_PRODUCT
 from wanger_platform.core.security import decrypt
 from wanger_platform.modules.connect import api as connect
 from wanger_platform.modules.identity import api as identity
-from wanger_platform.modules.notifications import catalog, channels
+from wanger_platform.modules.notifications import catalog, channels, mailblocks
 from wanger_platform.modules.notifications.models import (
     CATEGORIES,
     CHANNELS,
     Delivery,
     EventType,
+    MailBlock,
     Notification,
     Preference,
     PushSubscription,
     Template,
 )
 
+log = logging.getLogger("wanger.notifications")
 MAX_ATTEMPTS = 6
 
 
@@ -213,6 +216,9 @@ async def _transmit(session: AsyncSession, n: Notification, channel: str) -> str
     if channel == "email":
         if contact.email is None:
             return "no verified address"
+        blocked = await mailblocks.find(session, contact.email)
+        if blocked is not None:
+            return f"address {blocked.reason}"
         today = now().replace(hour=0, minute=0, second=0, microsecond=0)
         sent = await session.scalar(
             select(func.count())
@@ -276,14 +282,46 @@ async def _deliver(session: AsyncSession, payload: dict[str, Any]) -> None:
 @jobs.handler("notifications.system_mail")
 async def _system_mail(session: AsyncSession, payload: dict[str, Any]) -> None:
     """Account mail. It ignores preferences and limits: without it nobody can sign up or recover an account."""
+    blocked = await mailblocks.find(session, payload["to"])
+    if (
+        blocked is not None
+        and blocked.reason == "bounced"
+        and blocked.created_at > now() - mailblocks.ACCOUNT_MAIL_PAUSE
+    ):
+        log.warning("account mail not sent, the address bounced lately; template=%s", payload["template"])
+        return
     values = json.loads(decrypt(payload["values"]))
     subject, text = catalog.MAILS[payload["template"]][payload["locale"]]
     try:
         await channels.send_email(
-            payload["to"], subject, catalog.render(text, values), None, payload["locale"]
+            payload["to"],
+            catalog.render(subject, values),
+            catalog.render(text, values),
+            None,
+            payload["locale"],
         )
     except channels.Temporary as exc:
         raise jobs.RetryLater(str(exc)) from exc
+
+    await _alert_reached(session, payload)
+
+
+async def _alert_reached(session: AsyncSession, payload: dict[str, Any]) -> None:
+    if "alert" in payload:
+        await jobs.enqueue(session, "operations.alert_reached", {"id": payload["alert"]})
+
+
+@jobs.handler("notifications.system_telegram")
+async def _system_telegram(session: AsyncSession, payload: dict[str, Any]) -> None:
+    """Alerts to staff who have linked Telegram."""
+    try:
+        await channels.send_telegram(payload["chat_id"], payload["title"], payload["body"], payload["link"])
+    except channels.Temporary as exc:
+        raise jobs.RetryLater(str(exc)) from exc
+    except channels.Permanent as exc:  # not configured, or the person blocked the bot: mail remains
+        log.warning("alert not sent by Telegram: %s", exc)
+        return
+    await _alert_reached(session, payload)
 
 
 async def cancel(session: AsyncSession, product: str, notification_id: uuid.UUID) -> None:
@@ -335,3 +373,4 @@ lifecycle.register("notifications", erase=_erase, export=_export, merge=_merge)
 @jobs.handler("notifications.cleanup", every=timedelta(days=1))
 async def _cleanup(session: AsyncSession, _: dict[str, Any]) -> None:
     await session.execute(delete(Notification).where(Notification.send_at < now() - timedelta(days=90)))
+    await session.execute(delete(MailBlock).where(MailBlock.created_at < now() - mailblocks.KEEP))

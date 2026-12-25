@@ -18,6 +18,7 @@ from wanger_platform.core.errors import ErrorResponse, not_found
 from wanger_platform.core.security import same
 from wanger_platform.modules.analytics.router import router as analytics
 from wanger_platform.modules.billing.router import router as billing
+from wanger_platform.modules.config.router import router as config
 from wanger_platform.modules.connect import service as connect
 from wanger_platform.modules.connect.router import router as connect_router
 from wanger_platform.modules.developer.router import router as developer
@@ -26,12 +27,14 @@ from wanger_platform.modules.identity import service as accounts
 from wanger_platform.modules.identity.pages import router as identity_pages
 from wanger_platform.modules.identity.router import router as identity
 from wanger_platform.modules.notifications.router import router as notifications
+from wanger_platform.modules.operations import service as operations
+from wanger_platform.modules.operations.router import router as operations_router
 from wanger_platform.modules.status.router import router as status
 from wanger_platform.modules.support.router import router as support
 
 DESCRIPTION = """
-Shared services for Wanger products: identity, billing, connect, notifications, support, status, analytics and
-the developer platform.
+Shared services for Wanger products: identity, billing, connect, notifications, support, status, analytics,
+configuration and the developer platform.
 
 **Users** authenticate with a Wanger ID access token (OpenID Connect, authorization code with PKCE).
 **Services** authenticate with an API key (`wk_…`) or a client-credentials token. A service only ever reaches the
@@ -108,6 +111,8 @@ def create_app() -> FastAPI:
         status,
         analytics,
         developer,
+        config,
+        operations_router,
     ):
         app.include_router(router)
 
@@ -124,6 +129,7 @@ def create_app() -> FastAPI:
             total += done
             if not done:
                 break
-        return {"jobs": total}
+        async with db.session_scope() as session:
+            return {"jobs": total, "unheard_alerts": await operations.unheard(session)}
 
     return app

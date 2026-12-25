@@ -76,6 +76,39 @@ def _pause(attempt: int) -> float:
     return 0.3 * 2.0 ** (attempt - 1) * random.uniform(0.5, 1.5)  # noqa: S311
 
 
+class _ConfigCache:
+    """Remembers flags and settings for a minute, and the last answer for as long as the platform is away."""
+
+    SECONDS = 60
+    USERS = 5_000
+
+    def __init__(self) -> None:
+        self._kept: dict[str, tuple[float, Any]] = {}
+
+    def fresh(self, user_id: object) -> bool:
+        kept = self._kept.get(str(user_id))
+        return kept is not None and time.monotonic() < kept[0]
+
+    def value(self, user_id: object) -> Any:
+        return self._kept.get(str(user_id), (0, None))[1]
+
+    def keep(self, user_id: object, value: Any) -> None:
+        """Also after a failure, with None: an outage must not make every call wait."""
+        if value is None:
+            value = self.value(user_id)
+        if str(user_id) not in self._kept and len(self._kept) >= self.USERS:
+            self._kept.pop(next(iter(self._kept)), None)
+        self._kept[str(user_id)] = (time.monotonic() + self.SECONDS, value)
+
+    def flag(self, key: str, user_id: object, default: bool) -> bool:
+        config = self.value(user_id)
+        # A flag that does not exist is off, but only the platform can say so.
+        return default if config is None else bool(config["flags"].get(key, False))
+
+    def setting(self, key: str, default: Any) -> Any:
+        return (self.value(None) or {"settings": {}})["settings"].get(key, default)
+
+
 class _Api:
     """Every operation, once. `_send` returns the answer in the blocking client and an awaitable in the other."""
 
@@ -95,6 +128,12 @@ class _Api:
 
     def user(self, user_id: object) -> Any:
         return self._send(_Call("GET", f"/v1/users/{_id(user_id)}", None, True))
+
+    # flags and settings
+    def config(self, user_id: object = None) -> Any:
+        """Flags and settings as they are now. Without a user, only features released to everybody are on."""
+        query = "" if user_id is None else f"?user_id={_id(user_id)}"
+        return self._send(_Call("GET", f"/v1/config{query}", None, True))
 
     # plans and quotas
     def check(self, user_id: object, feature: str, quantity: int = 1) -> Any:
@@ -200,7 +239,7 @@ class WangerPlatform(_Api):
         retries: int = 2,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._retries = retries
+        self._retries, self._config = retries, _ConfigCache()
         headers = {"Authorization": f"Bearer {api_key}"}
         self._http = httpx.Client(base_url=base_url, headers=headers, timeout=timeout, transport=transport)
 
@@ -214,6 +253,24 @@ class WangerPlatform(_Api):
                     raise
             time.sleep(_pause(attempt))
             attempt += 1
+
+    def _refresh(self, user_id: object) -> None:
+        if not self._config.fresh(user_id):
+            try:
+                value = self.config(user_id)
+            except (WangerError, httpx.HTTPError):
+                value = None
+            self._config.keep(user_id, value)
+
+    def flag(self, key: str, user_id: object = None, default: bool = False) -> bool:
+        """Is a feature on for this user? Asks at most once a minute per user and never raises: while the platform is
+        away the last answer counts, or `default` if there is none."""
+        self._refresh(user_id)
+        return self._config.flag(key, user_id, default)
+
+    def setting(self, key: str, default: Any = None) -> Any:
+        self._refresh(None)
+        return self._config.setting(key, default)
 
     @contextmanager
     def spend(self, user_id: object, amount: int, feature: str) -> Iterator[Any]:
@@ -245,7 +302,7 @@ class AsyncWangerPlatform(_Api):
         retries: int = 2,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._retries = retries
+        self._retries, self._config = retries, _ConfigCache()
         headers = {"Authorization": f"Bearer {api_key}"}
         self._http = httpx.AsyncClient(
             base_url=base_url, headers=headers, timeout=timeout, transport=transport
@@ -261,6 +318,24 @@ class AsyncWangerPlatform(_Api):
                     raise
             await asyncio.sleep(_pause(attempt))
             attempt += 1
+
+    async def _refresh(self, user_id: object) -> None:
+        if not self._config.fresh(user_id):
+            try:
+                value = await self.config(user_id)
+            except (WangerError, httpx.HTTPError):
+                value = None
+            self._config.keep(user_id, value)
+
+    async def flag(self, key: str, user_id: object = None, default: bool = False) -> bool:
+        """Is a feature on for this user? Asks at most once a minute per user and never raises: while the platform is
+        away the last answer counts, or `default` if there is none."""
+        await self._refresh(user_id)
+        return self._config.flag(key, user_id, default)
+
+    async def setting(self, key: str, default: Any = None) -> Any:
+        await self._refresh(None)
+        return self._config.setting(key, default)
 
     @asynccontextmanager
     async def spend(self, user_id: object, amount: int, feature: str) -> AsyncIterator[Any]:

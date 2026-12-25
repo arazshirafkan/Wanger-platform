@@ -23,7 +23,7 @@ from wanger_platform.core.errors import AppError, forbidden, invalid
 from wanger_platform.core.principal import SessionDep
 from wanger_platform.core.security import decrypt, encrypt, keyed_hash, new_token, pkce_challenge, same
 from wanger_platform.core.tokens import keyring
-from wanger_platform.modules.identity import google, oauth, service
+from wanger_platform.modules.identity import factors, google, oauth, service
 from wanger_platform.modules.identity.models import (
     CONSENT_PURPOSES,
     ClientGrant,
@@ -40,6 +40,8 @@ TEMPLATES = Path(__file__).parent / "templates"
 templates = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape())
 Field = Annotated[str, Form()]
 _email = TypeAdapter(EmailStr)
+DEVICE_COOKIE_LENGTH = 43  # new_token()
+SECOND_STEP_SECONDS = 600
 
 
 # --- helpers ----------------------------------------------------------------------------------------------------
@@ -74,7 +76,12 @@ def language(request: Request) -> str:
 
 
 def device(request: Request) -> service.Device:
-    return service.Device(request.state.client_ip, request.headers.get("user-agent", ""))
+    cookie = request.cookies.get(cookie_name("device"), "")
+    return service.Device(
+        request.state.client_ip,
+        request.headers.get("user-agent", ""),
+        cookie if len(cookie) == DEVICE_COOKIE_LENGTH else new_token(),
+    )
 
 
 def safe_next(value: str | None) -> str:
@@ -140,6 +147,26 @@ async def signed_in(request: Request, session: SessionDep) -> tuple[Session, Use
     return await service.session_by_token(session, raw) if raw else None
 
 
+async def enter(
+    request: Request, session: SessionDep, user: User, method: str, target: str, device: service.Device
+) -> Response:
+    """The first factor is proven: ask for the second one, or open the session."""
+    if method.partition("+")[2] == "" and await factors.active(session, user.id):
+        await session.commit()
+        kept = {"user": str(user.id), "method": method, "next": target, "t": int(time.time())}
+        response: Response = RedirectResponse("/login/code", 303)
+        set_cookie(response, "second", encrypt(json.dumps(kept)), SECOND_STEP_SECONDS)
+        return response
+    previous = await signed_in(request, session)
+    raw = await service.open_session(session, user, method, device)
+    if previous is not None and previous[1].id == user.id:
+        await service.revoke_sessions(session, user.id, only=previous[0].id)
+    await session.commit()
+    response = after_login(request, raw, target)
+    set_cookie(response, "device", device.cookie, 400 * 86400)
+    return response
+
+
 def after_login(request: Request, raw: str, target: str) -> HTMLResponse:
     # A page that moves on by itself, not a redirect: with `form-action 'self'` browsers would block a form
     # submission whose redirects end at another origin.
@@ -186,13 +213,9 @@ async def login(
     try:
         check_form(request, csrf)
         limit(request, "login")
-        previous = await signed_in(request, session)
-        user, raw = await service.password_login(
-            session, email.strip()[:320], password[:200], device(request)
-        )
-        if previous is not None and previous[1].id == user.id:
-            await service.revoke_sessions(session, user.id, only=previous[0].id)
-        await session.commit()
+        browser = device(request)
+        user = await service.password_login(session, email.strip()[:320], password[:200], browser)
+        return await enter(request, session, user, "password", target, browser)
     except AppError as error:
         return render(
             request,
@@ -203,7 +226,61 @@ async def login(
             error=explain(request, error),
             email=email[:320],
         )
-    return after_login(request, raw, target)
+
+
+def _first_step(request: Request) -> dict[str, Any]:
+    cookie = request.cookies.get(cookie_name("second"))
+    try:
+        kept: dict[str, Any] = json.loads(decrypt(cookie)) if cookie else {}
+    except RuntimeError:
+        kept = {}
+    if not kept or time.time() - kept["t"] > SECOND_STEP_SECONDS:
+        raise forbidden("The form expired, try again", "form_expired")
+    return kept
+
+
+@router.get("/login/code")
+async def code_page(request: Request) -> Response:
+    try:
+        _first_step(request)
+    except AppError:
+        return RedirectResponse("/login", 303)
+    return _ask_code(request)
+
+
+def _ask_code(request: Request, status: int = 200, error: str | None = None) -> HTMLResponse:
+    t = TEXTS[language(request)]
+    return message(
+        request,
+        t["code_title"],
+        status,
+        text=t["code_text"],
+        form_action="/login/code",
+        ask="code",
+        button=t["continue"],
+        error=error,
+    )
+
+
+@router.post("/login/code")
+async def second_step(request: Request, session: SessionDep, code: Field, csrf: Field) -> Response:
+    try:
+        check_form(request, csrf)
+        limit(request, "code")
+        kept = _first_step(request)
+        browser = device(request)
+        kind = await factors.check(session, uuid.UUID(kept["user"]), code[:40], browser.ip)
+        user = await session.get_one(User, uuid.UUID(kept["user"]))
+        if kind == "recovery":
+            service.record(session, user.id, "recovery_code_used", browser)
+        method = f"{kept['method']}+{factors.METHOD}"
+        response = await enter(request, session, user, method, safe_next(kept["next"]), browser)
+    except AppError as error:
+        if error.code == "wrong_code":
+            return _ask_code(request, error.status, explain(request, error))
+        return failure(request, error)
+    drop_cookie(response, "second")
+    return response
 
 
 @router.get("/login/google")
@@ -233,12 +310,11 @@ async def google_callback(
         if error or not code:
             raise AppError(400, "google_sign_in_failed", "Google sign-in was cancelled")
         profile = await google.exchange(code, kept["v"], kept["n"])
-        raw = await service.google_login(session, profile, language(request), device(request))
-        await session.commit()
+        browser = device(request)
+        user = await service.google_login(session, profile, language(request), browser)
+        response = await enter(request, session, user, "google", safe_next(kept["next"]), browser)
     except AppError as exc:
-        response: Response = failure(request, exc)
-    else:
-        response = after_login(request, raw, safe_next(kept["next"]))
+        response = failure(request, exc)
     drop_cookie(response, "google")
     return response
 
@@ -554,6 +630,8 @@ async def _account(
         sessions=await service.active_sessions(session, user.id),
         consents=await service.consents(session, user.id),
         telegram=telegram,
+        factor=await factors.active(session, user.id),
+        recovery_left=await factors.recovery_left(session, user.id),
         apps=apps,
         events=events,
         **values,
@@ -609,6 +687,35 @@ async def account_action(request: Request, session: SessionDep, action: str) -> 
             code = await service.issue_token(session, user.id, "link_telegram")
             await session.commit()
             return await _account(request, session, login, user, code=code)
+        elif action in ("factor-start", "factor-confirm"):
+            # Somebody at an unlocked computer must not be able to lock the owner out.
+            try:
+                service.require_recent_login(login.auth_time)
+            except AppError:
+                return RedirectResponse("/login", 303)
+            if action == "factor-start":
+                secret, picture = await factors.start(session, user)
+                await session.commit()
+                return await _account(
+                    request, session, login, user, factor_secret=secret, factor_picture=picture
+                )
+            codes = await factors.confirm(session, user, form.get("code", ""))
+            # This session has just proven both factors.
+            login.auth_method = f"{login.auth_method.split('+')[0]}+{factors.METHOD}"
+            service.record(session, user.id, "second_factor_on", device(request))
+            await service.system_mail(
+                session, user, "second_factor_on", link=f"{get_settings().public_url}/account"
+            )
+            await session.commit()
+            return await _account(request, session, login, user, recovery_codes=codes)
+        elif action == "factor-remove":
+            await factors.check(session, user.id, form.get("code", ""), request.state.client_ip)
+            await factors.remove(session, user.id)
+            login.auth_method = login.auth_method.split("+")[0]
+            service.record(session, user.id, "second_factor_off", device(request))
+            await service.system_mail(
+                session, user, "second_factor_off", link=f"{get_settings().public_url}/account"
+            )
         elif action == "delete":
             if not user.email or not same(form.get("confirm", "").strip().lower(), user.email):
                 raise invalid("wrong_confirmation", "The e-mail does not match your account")

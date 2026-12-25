@@ -395,7 +395,16 @@ async def review(
         app.status, app.review_note = "sandbox", body.note
     else:
         await developers.suspend(session, app, body.note)
-    audit(session, request, principal, f"application.{body.decision}", "application", app.id, note=body.note)
+    audit(
+        session,
+        request,
+        principal,
+        f"application.{body.decision}",
+        "application",
+        app.id,
+        about=app.owner_id,
+        note=body.note,
+    )
     await session.commit()
     return app
 

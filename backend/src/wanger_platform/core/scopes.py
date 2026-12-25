@@ -26,6 +26,7 @@ SERVICE_SCOPES: dict[str, str] = {
     "notifications:manage": "Register notification events and templates",
     "webhooks:manage": "Manage the product's webhook endpoints",
     "events:publish": "Publish product events to webhooks",
+    "config:read": "Read the product's feature flags and settings",
     "status:write": "Send heartbeats",
     "analytics:write": "Send analytics events",
     "analytics:read": "Read the product's own metrics",

@@ -29,6 +29,8 @@ SCHEMAS = (
     "status",
     "analytics",
     "developer",
+    "config",
+    "operations",
 )
 
 

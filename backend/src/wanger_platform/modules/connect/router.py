@@ -459,6 +459,7 @@ async def create_endpoint(
 async def update_endpoint(
     endpoint_id: uuid.UUID,
     body: EndpointUpdate,
+    request: Request,
     session: SessionDep,
     principal: Principal = service("webhooks:manage"),
 ) -> Any:
@@ -469,26 +470,36 @@ async def update_endpoint(
         endpoint.active = body.active
         if body.active:
             endpoint.consecutive_failures, endpoint.disabled_reason = 0, None
+    change = body.model_dump(exclude_none=True)
+    audit(session, request, principal, "webhook.updated", "webhook_endpoint", endpoint_id, **change)
     await session.commit()
     return endpoint
 
 
 @router.post("/v1/webhook-endpoints/{endpoint_id}/secret", response_model=SecretOut, tags=["Webhooks"])
 async def rotate_endpoint_secret(
-    endpoint_id: uuid.UUID, session: SessionDep, principal: Principal = service("webhooks:manage")
+    endpoint_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    principal: Principal = service("webhooks:manage"),
 ) -> Any:
     endpoint = await connect.product_endpoint(session, principal.product, endpoint_id)
     secret = new_token("whs_")
     endpoint.secret_encrypted = encrypt(secret)
+    audit(session, request, principal, "webhook.secret_rotated", "webhook_endpoint", endpoint_id)
     await session.commit()
     return {"secret": secret}
 
 
 @router.delete("/v1/webhook-endpoints/{endpoint_id}", status_code=204, tags=["Webhooks"])
 async def delete_endpoint(
-    endpoint_id: uuid.UUID, session: SessionDep, principal: Principal = service("webhooks:manage")
+    endpoint_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    principal: Principal = service("webhooks:manage"),
 ) -> None:
     await session.delete(await connect.product_endpoint(session, principal.product, endpoint_id))
+    audit(session, request, principal, "webhook.deleted", "webhook_endpoint", endpoint_id)
     await session.commit()
 
 

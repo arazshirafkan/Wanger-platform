@@ -126,3 +126,19 @@ test("browser sign-in", async () => {
   assert.equal(forms[1]!.get("refresh_token"), "r1");
   assert.equal(storage.size, 0, "nothing stays in storage");
 });
+
+test("flags are kept for a minute and survive an outage", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const answer = { status: 200, body: { flags: { new_menu: true }, settings: { limit: 3 } } };
+  const away = { status: 400, body: refusal("x") };
+  const { seen, client } = platform(answer, away, away, answer);
+  const both = await Promise.all([client.flag("new_menu", "u1"), client.flag("unknown", "u1", true)]);
+  assert.deepEqual(both, [true, false]);
+  assert.deepEqual(seen.map((s) => s.url), ["https://p.test/v1/config?user_id=u1"]);
+  context.mock.timers.tick(61_000);
+  assert.equal(await client.flag("new_menu", "u1"), true, "the last answer counts while the platform is away");
+  assert.equal(await client.flag("new_menu", "u1"), true);
+  assert.equal(seen.length, 2);
+  assert.equal(await client.flag("new_menu", "u2", true), true, "the default when there was never an answer");
+  assert.equal(await client.setting("limit", 9), 3);
+});

@@ -14,10 +14,10 @@ from sqlalchemy import func, or_, select
 
 from wanger_platform.core import lifecycle, ratelimit, tokens
 from wanger_platform.core.errors import conflict, forbidden, not_found
-from wanger_platform.core.models import AuditEntry
+from wanger_platform.core.models import AuditEntry, AuditNote
 from wanger_platform.core.pagination import Page, Paging, paginate
 from wanger_platform.core.principal import Principal, SessionDep, audit, service, staff, user
-from wanger_platform.modules.identity import oauth
+from wanger_platform.modules.identity import factors, oauth
 from wanger_platform.modules.identity import service as accounts
 from wanger_platform.modules.identity.models import (
     ClientGrant,
@@ -400,6 +400,10 @@ class StatusIn(BaseModel):
     reason: str = Field(min_length=3, max_length=300)
 
 
+class ReasonIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
+
+
 class BlockIn(BaseModel):
     blocked: bool
     reason: str = Field(min_length=3, max_length=300)
@@ -413,6 +417,9 @@ class AuditOut(Out):
     target_type: str
     target_id: str
     details: dict[str, Any]
+    note: str | None = Field(
+        None, description="Free text of the staff member; erased with the user it is about"
+    )
     request_id: str | None
     created_at: datetime
 
@@ -459,6 +466,7 @@ async def read_admin_user(
     return {
         **AdminUser.model_validate(person).model_dump(),
         "providers": list(providers),
+        "second_factor": await factors.active(session, user_id),
         "products": [
             {"product": m.product_slug, "blocked": m.blocked}
             for m in products
@@ -483,12 +491,34 @@ async def set_user_status(
     person = await session.get(User, user_id)
     if person is None:
         raise not_found("User")
-    if any(r.role == "owner" for r in await accounts.roles_of(session, user_id)):
+    roles = {r.role for r in await accounts.roles_of(session, user_id)}
+    if "owner" in roles:
         raise conflict("owner_protected", "Remove the owner role first")
+    if "admin" in roles and not any(
+        r.role == "owner" for r in await accounts.roles_of(session, principal.uid)
+    ):
+        raise forbidden("Only an owner can suspend or restore an administrator", "missing_role")
     person.status = body.status
     if body.status == "suspended":
         await accounts.revoke_sessions(session, user_id)
-    audit(session, request, principal, f"user.{body.status}", "user", user_id, reason=body.reason)
+    audit(session, request, principal, f"user.{body.status}", "user", user_id, note=body.reason)
+    await session.commit()
+
+
+@router.post("/v1/admin/users/{user_id}/second-factor/reset", status_code=204, tags=["Administration"])
+async def reset_factor(
+    user_id: uuid.UUID,
+    body: ReasonIn,
+    request: Request,
+    session: SessionDep,
+    principal: Principal = staff("owner"),
+) -> None:
+    """Switch two-step verification off for somebody who lost it. Make sure first who is asking."""
+    person = await session.get(User, user_id)
+    if person is None or not await factors.active(session, user_id):
+        raise not_found("Second factor")
+    await accounts.reset_second_factor(session, person)
+    audit(session, request, principal, "second_factor.reset", "user", user_id, note=body.reason)
     await session.commit()
 
 
@@ -508,7 +538,7 @@ async def block_member(
     membership.blocked = body.blocked
     audit(
         session, request, principal, "membership.blocked" if body.blocked else "membership.unblocked",
-        "user", user_id, product=product, reason=body.reason,
+        "user", user_id, note=body.reason, product=product,
     )  # fmt: skip
     await session.commit()
 
@@ -545,8 +575,40 @@ async def remove_role(
 
 
 @router.get("/v1/admin/audit", response_model=Page[AuditOut], tags=["Administration"])
-async def read_audit(session: SessionDep, page: Paging, principal: Principal = staff("owner")) -> Any:
-    return await paginate(session, select(AuditEntry), AuditEntry.id, page)
+async def read_audit(
+    session: SessionDep,
+    page: Paging,
+    action: Annotated[
+        str | None, Query(max_length=80, description="Exact, or a group such as `user.`")
+    ] = None,
+    actor_id: Annotated[str | None, Query(max_length=80)] = None,
+    target_id: Annotated[str | None, Query(max_length=80)] = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    principal: Principal = staff("owner"),
+) -> Any:
+    query = select(AuditEntry)
+    if action:
+        exact = AuditEntry.action == action
+        query = query.where(
+            AuditEntry.action.startswith(action, autoescape=True) if action[-1] == "." else exact
+        )
+    if actor_id:
+        query = query.where(AuditEntry.actor_id == actor_id)
+    if target_id:
+        query = query.where(AuditEntry.target_id == target_id)
+    if since:
+        query = query.where(AuditEntry.created_at >= since)
+    if until:
+        query = query.where(AuditEntry.created_at < until)
+    found = await paginate(session, query, AuditEntry.id, page)
+    ids = [entry.id for entry in found["items"]]
+    notes = {
+        n.audit_id: n.text
+        for n in await session.scalars(select(AuditNote).where(AuditNote.audit_id.in_(ids)))
+    }
+    items = [AuditOut.model_validate(e).model_copy(update={"note": notes.get(e.id)}) for e in found["items"]]
+    return {**found, "items": items}
 
 
 @router.get("/v1/admin/overview/users", tags=["Administration"])

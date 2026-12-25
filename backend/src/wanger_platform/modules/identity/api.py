@@ -35,6 +35,12 @@ async def contact(session: AsyncSession, user_id: uuid.UUID) -> Contact | None:
     return Contact(user.id, user.display_name, user.locale, email, telegram)
 
 
+async def staff_contacts(session: AsyncSession, roles: tuple[str, ...], product: str | None) -> list[Contact]:
+    people = await service.staff_with(session, roles, product)
+    found = [await contact(session, person.id) for person in people]
+    return [person for person in found if person is not None]
+
+
 async def names(session: AsyncSession, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     rows = await session.execute(select(User.id, User.display_name, User.email).where(User.id.in_(user_ids)))
     return {row.id: row.display_name or row.email or str(row.id) for row in rows}

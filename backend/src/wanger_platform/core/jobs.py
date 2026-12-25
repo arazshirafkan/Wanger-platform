@@ -8,6 +8,7 @@ idempotent.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import random
 from collections.abc import Awaitable, Callable
@@ -77,6 +78,27 @@ async def enqueue(
         event.listen(session.sync_session, "after_commit", _on_commit)
 
 
+ALERT_JOB = "operations.alert"
+
+
+async def alert(
+    session: AsyncSession,
+    key: str,
+    kind: str,
+    *,
+    product: str | None = None,
+    state: str = "open",
+    **values: Any,
+) -> None:
+    """Tell the staff, in the caller's transaction. The operations module decides whom and how (its `catalog`).
+
+    `key` names the problem: while it is open, repeats only raise its counter. `state="closed"` ends it. Values are
+    shown to people, so they must not contain secrets or personal data.
+    """
+    payload = {"key": key[:200], "kind": kind, "product": product, "state": state, "values": values}
+    await enqueue(session, ALERT_JOB, payload)
+
+
 def backoff(attempt: int) -> timedelta:
     """30 s, 1 min, 2 min … capped at 6 h, with jitter so failures do not retry in step."""
     seconds = min(30 * 2 ** (attempt - 1), 6 * 3600)
@@ -133,9 +155,24 @@ async def _seconds_until_next(limit: float) -> float:
     return max(0.5, min(limit, *ahead))
 
 
+class _LostLease(Exception):
+    """Another worker has taken the job over."""
+
+
+async def _hold(session: AsyncSession, job: Row[Any], **values: Any) -> None:
+    """Change the job only while it is still ours: every claim raises `attempts`."""
+    mine = (Job.id == job.id) & (Job.status == "running") & (Job.attempts == job.attempts)
+    if await session.scalar(update(Job).where(mine).values(**values).returning(Job.id)) is None:
+        raise _LostLease
+
+
 async def _run(job: Row[Any]) -> None:
     error: str | None = None
     try:
+        # The job may have waited behind slow ones of the same batch: its lease starts now.
+        async with session_scope() as session:
+            await _hold(session, job, run_at=now() + LEASE)
+            await session.commit()
         if job.attempts > job.max_attempts:
             raise RuntimeError("the worker died during this job every time")
         function = _handlers.get(job.kind)
@@ -144,10 +181,12 @@ async def _run(job: Row[Any]) -> None:
         async with session_scope() as session:
             await asyncio.wait_for(function(session, job.payload), LEASE.total_seconds() - 30)
             # The result and the job's completion commit together.
-            await session.execute(
-                update(Job).where(Job.id == job.id).values(status="done", finished_at=now(), last_error=None)
-            )
+            # Finished work needs no payload any more, and payloads can hold addresses.
+            await _hold(session, job, status="done", finished_at=now(), last_error=None, payload={})
             await session.commit()
+    except _LostLease:
+        log.warning("job taken over by another worker kind=%s id=%s", job.kind, job.id)
+        return
     except RetryLater as exc:
         error = str(exc)
     except Exception as exc:
@@ -155,18 +194,19 @@ async def _run(job: Row[Any]) -> None:
         error = f"{type(exc).__name__}: {exc}"
     if error is not None:
         dead = job.attempts >= job.max_attempts
-        async with session_scope() as session:
-            await session.execute(
-                update(Job)
-                .where(Job.id == job.id)
-                .values(
+        with contextlib.suppress(_LostLease):
+            async with session_scope() as session:
+                await _hold(
+                    session,
+                    job,
                     status="dead" if dead else "pending",
                     run_at=now() + backoff(job.attempts),
                     last_error=redact(error)[:500],
                     finished_at=now() if dead else None,
                 )
-            )
-            await session.commit()
+                if dead and job.kind != ALERT_JOB:  # an alert about alerts would never end
+                    await alert(session, f"job:{job.kind}", "job_failed", job=job.kind)
+                await session.commit()
 
 
 async def worker_loop(idle_seconds: float, stop: asyncio.Event) -> None:

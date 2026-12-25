@@ -12,6 +12,12 @@
 <section><h2>{{ t.telegram }}</h2>
 {% if telegram %}<p>{{ t.linked }} ✓</p>{% elif code %}<p>{{ t.telegram_text }}</p><p class="code" dir="ltr">{{ code }}</p>
 {% else %}<p>{{ t.telegram_text }}</p>{{ form('telegram-code', t.get_code) }}{% endif %}</section>
+<section id="factor"><h2>{{ t.factor }}</h2>
+{% macro code_form(action, button, style='secondary') %}<form method="post" action="/account/{{ action }}"><input type="hidden" name="csrf" value="{{ csrf }}"><label>{{ t.code }}<input name="code" autocomplete="one-time-code" dir="ltr" maxlength="20" required></label><button class="{{ style }}">{{ button }}</button></form>{% endmacro %}
+{% if recovery_codes %}<p><strong>{{ t.recovery_text }}</strong></p><p class="code codes" dir="ltr">{% for c in recovery_codes %}{{ c }}<br>{% endfor %}</p>
+{% elif factor_secret %}<p>{{ t.factor_scan }}</p><p><img src="{{ factor_picture }}" alt="QR" width="220"></p><p><small>{{ t.factor_manual }}</small><br><span class="secret" dir="ltr">{{ factor_secret }}</span></p>{{ code_form('factor-confirm', t.turn_on, '') }}
+{% elif factor %}<p>{{ t.on }} ✓ <small>({{ t.recovery_left }}: {{ recovery_left }})</small></p><details><summary>{{ t.turn_off }}</summary>{{ code_form('factor-remove', t.turn_off, 'danger') }}</details>
+{% else %}<p>{{ t.factor_text }}</p>{{ form('factor-start', t.turn_on) }}{% endif %}</section>
 <section><h2>{{ t.devices }}</h2><ul class="rows">
 {% for s in sessions %}<li><span dir="ltr">{{ s.user_agent or '—' }}<br><small>{{ s.ip_prefix }} · {{ s.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</small></span>
 {% if s.id == current %}<small>{{ t.this_device }}</small>{% else %}{{ form('end-session', t.end, {'session_id': s.id}) }}{% endif %}</li>{% endfor %}

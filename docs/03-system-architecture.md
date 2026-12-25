@@ -9,7 +9,7 @@ flowchart LR
   U -->|sign in| API
   DB -->|HTTPS, user token| API
   Products -->|SDK: API key or user token| API
-  API[Wanger Platform<br/>one process on Render<br/>API + worker] --> PG[(PostgreSQL<br/>Neon, 9 schemas)]
+  API[Wanger Platform<br/>one process on Render<br/>API + worker] --> PG[(PostgreSQL<br/>Neon, 11 schemas)]
   API -->|signed webhooks| Products
   API --> G[Google] & E[Mail provider] & T[Telegram] & W[Browser push services]
 ```
@@ -83,7 +83,7 @@ sequenceDiagram
 | Billing check | Product decides: refuse paid AI work, allow free features. The SDK reports the error and does not guess | **critical** for AI cost, else optional |
 | Notifications, analytics, status, support | Product must ignore the error and continue | **optional** |
 | Mail, Telegram, push provider | Jobs retry with growing pauses; the inbox still works | optional |
-| Google | Password sign-in works; staff cannot sign in | partly critical |
+| Google | Password sign-in works, for staff too | optional |
 | Database | `/healthz` stays up, `/readyz` fails, writes are refused, nothing is half-done | **critical** |
 
 One module's failing jobs do not stop the others: jobs run separately, up to four at once, and give up after a fixed

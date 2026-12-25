@@ -8,6 +8,7 @@ import { Action, Card, Fold, Form, Show, State, Table, Tile, useStateName, type 
 import { openFile, Transactions, useProductNames } from "../user/pages.tsx";
 
 interface UserDetail {
+  second_factor: boolean;
   id: string;
   email: string | null;
   display_name: string;
@@ -56,10 +57,11 @@ export function User({ id }: { id: string }) {
   const billing = useApi<Schemas["BillingOut"]>(`${path}/billing`);
   const flow = usePages<Schemas["TransactionOut"]>(`${path}/credits/transactions`);
   const plans = useApi<Schemas["PlanOut"][]>("/v1/admin/plans");
+  const mail = useApi<Schemas["MailState"]>(`${path}/mail`);
   const product = useProductNames();
   const send = async (method: string, suffix: string, body?: Values) => {
     await api(method, path + suffix, { body });
-    await Promise.all([user.reload(), billing.reload(), flow.reload()]);
+    await Promise.all([user.reload(), billing.reload(), flow.reload(), mail.reload()]);
   };
   const reason = { name: "reason", label: t("دلیل (در گزارش ثبت می‌شود)", "Reason (goes to the audit log)"), required: true };
   return (
@@ -75,6 +77,20 @@ export function User({ id }: { id: string }) {
             <Fold title={person.status === "active" ? t("تعلیق حساب", "Suspend account") : t("فعال کردن حساب", "Reactivate account")}>
               <Form fields={[reason]} button={t("تأیید", "Confirm")} submit={(values) => send("PUT", "/status", { ...values, status: person.status === "active" ? "suspended" : "active" })} />
             </Fold>
+            {person.second_factor && (
+              <Fold title={t("حذف ورود دومرحله‌ای (گوشی گم‌شده)", "Remove two-step verification (lost phone)")}>
+                <p>{t("اول مطمئن شوید که خود صاحب حساب این را خواسته است.", "First make sure that the owner of the account is asking.")}</p>
+                <Form fields={[reason]} button={t("تأیید", "Confirm")} submit={(values) => send("POST", "/second-factor/reset", values)} />
+              </Fold>
+            )}
+            {mail.data?.blocked && (
+              <p>
+                {mail.data.blocked === "bounced" ? t("ایمیل این کاربر برگشت خورده است.", "Mail to this person bounced.") : t("این کاربر ایمیل ما را هرزنامه اعلام کرده است.", "This person marked our mail as spam.")}{" "}
+                <Action confirm={t("دوباره ایمیل فرستاده شود؟", "Send mail again?")} run={() => send("DELETE", "/mail")}>
+                  {t("ارسال دوباره‌ی ایمیل", "Allow mail again")}
+                </Action>
+              </p>
+            )}
           </Card>
           <Card title={t("پلن و اعتبار", "Plan and credits")}>
             <Show of={billing}>

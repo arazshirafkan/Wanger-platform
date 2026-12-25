@@ -4,9 +4,9 @@ Status of all: **accepted by default** under the owner's instruction to build wi
 
 ## ADR-001 One modular monolith
 
-**Decision.** One FastAPI process, one PostgreSQL database, eight modules, each with its own schema and a small public
+**Decision.** One FastAPI process, one PostgreSQL database, ten modules (first eight), each with its own schema and a small public
 interface. **Why.** One maintainer, free hosting with one sleeping process, no traffic that asks for more.
-**Rejected.** Microservices (eight deployments, network failures between them), Kubernetes, Kafka: no requirement
+**Rejected.** Microservices (ten deployments, network failures between them), Kubernetes, Kafka: no requirement
 justifies them. **Consequence.** The borders are enforced by a test, not by goodwill. Schemas and event tables make it
 possible to move a module out later.
 
@@ -14,7 +14,7 @@ possible to move a module out later.
 
 **Why.** Architect, Hub and the news bots use the same tools, so knowledge and code patterns carry over.
 **Rejected.** Supabase as the core: both free projects are taken, and rules would live in database policies that are hard
-to test together with eight modules. TypeScript on Workers: 10 ms of processor time per request on the free plan is too
+to test together with all modules. TypeScript on Workers: 10 ms of processor time per request on the free plan is too
 little for Argon2.
 
 ## ADR-003 Wanger ID is its own OpenID Connect provider

@@ -779,11 +779,26 @@ export function Applications() {
 
 export function Audit() {
   const { t, date } = useLanguage();
-  const log = usePages<Schemas["AuditOut"]>("/v1/admin/audit");
+  const [filter, setFilter] = useState<Record<string, string | undefined>>({});
+  const log = usePages<Schemas["AuditOut"]>("/v1/admin/audit", filter);
   return (
     <>
       <h1>{t("گزارش کارهای مدیریتی", "Audit log")}</h1>
       <Card>
+        <Fold title={t("جست‌وجو", "Search")}>
+          <Form
+            keep
+            fields={[
+              { name: "action", label: t("کار", "Action"), hint: t("کامل، یا یک گروه با نقطه در آخر، مثل user.", "Exact, or a group with a dot at the end, such as user.") },
+              { name: "actor_id", label: t("شناسه‌ی انجام‌دهنده", "Id of who did it") },
+              { name: "target_id", label: t("شناسه‌ی هدف", "Id of the target") },
+              { name: "since", label: t("از", "From"), type: "datetime-local" },
+              { name: "until", label: t("تا", "To"), type: "datetime-local" },
+            ]}
+            button={t("جست‌وجو", "Search")}
+            submit={async (values) => setFilter(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value ?? undefined])))}
+          />
+        </Fold>
         <Show of={log}>
           {(rows) => (
             <Table
@@ -796,6 +811,7 @@ export function Audit() {
                 { head: t("چه کسی", "Who"), cell: (row) => (row.actor_kind === "user" ? <Link to={`/admin/users/${row.actor_id}`}>{row.actor_id.slice(-8)}</Link> : row.actor_kind) },
                 { head: t("روی", "Target"), cell: (row) => <code dir="ltr">{`${row.target_type} ${row.target_id}`}</code> },
                 { head: t("جزئیات", "Details"), cell: (row) => <code dir="ltr">{JSON.stringify(row.details)}</code> },
+                { head: t("دلیل", "Reason"), cell: (row) => <span dir="auto">{row.note}</span> },
               ]}
             />
           )}

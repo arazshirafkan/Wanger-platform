@@ -1,4 +1,4 @@
-.PHONY: setup dev check test contract e2e
+.PHONY: setup dev check test contract live e2e
 setup:            ## install everything
 	cd backend && uv sync
 	cd sdks/python && uv sync
@@ -16,6 +16,8 @@ test:             ## needs WP_TEST_DATABASE_URL or the default local database
 	cd sdks/python && uv run pytest -q
 	cd sdks/typescript && npm test
 	cd dashboard && npm test
+live:             ## the TypeScript SDK against the real platform; WP_DATABASE_URL must name an empty database
+	cd sdks/typescript && npm run test:live
 contract:         ## after changing the API
 	cd backend && uv run wanger-platform openapi > ../contracts/openapi.json
 	cd sdks/typescript && npm run generate

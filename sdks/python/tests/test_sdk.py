@@ -139,3 +139,30 @@ def test_tokens_verify_offline() -> None:
     with pytest.raises(jwt.InvalidTokenError):
         verifier.verify(make(), "admin")
     assert len(platform.seen) == 1, "unknown keys do not cause a request each"
+
+
+def test_flags_are_kept_and_survive_an_outage(monkeypatch: pytest.MonkeyPatch) -> None:
+    answer = (200, {"flags": {"new_menu": True}, "settings": {"limit": 3}})
+    platform = Platform(answer, (503, {}), (503, {}), (503, {}))
+    with WangerPlatform(ISSUER, "wk_test_x", transport=httpx.MockTransport(platform)) as wanger:
+        assert wanger.flag("new_menu", "u1") and wanger.flag("new_menu", "u1")
+        assert wanger.flag("unknown", "u1", default=True) is False
+        assert len(platform.seen) == 1 and platform.seen[0].url.query == b"user_id=u1"
+        clock = time.monotonic() + 61
+        monkeypatch.setattr(client.time, "monotonic", lambda: clock)
+        assert wanger.flag("new_menu", "u1"), "the last answer counts while the platform is away"
+        assert wanger.flag("new_menu", "u1") and len(platform.seen) == 4, "and it is not asked again at once"
+
+
+def test_flags_without_any_answer_use_the_default() -> None:
+    async def go() -> None:
+        platform = Platform(*[(503, {})] * 3)
+        async with AsyncWangerPlatform(
+            ISSUER, "wk_test_x", transport=httpx.MockTransport(platform)
+        ) as wanger:
+            assert await wanger.flag("new_menu", "u1", default=True) is True
+            platform.answers = [(200, {"flags": {}, "settings": {"limit": 3}})]
+            assert await wanger.setting("limit") == 3
+            assert await wanger.setting("other", "x") == "x"
+
+    asyncio.run(go())

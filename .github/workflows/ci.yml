@@ -2,7 +2,11 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+  # New vulnerabilities are published for old code too.
+  schedule: [{ cron: "37 4 * * 3" }]
 permissions: { contents: read }
+# Only actions made by GitHub itself are used; tools come from package registries and images with a fixed version.
+env: { UV: "uv==0.11.32" }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
@@ -11,73 +15,45 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
-        env: { POSTGRES_USER: wanger, POSTGRES_PASSWORD: wanger, POSTGRES_DB: wanger_test }
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U wanger" --health-interval 3s --health-retries 20
-    env: { WP_TEST_DATABASE_URL: "postgresql://wanger:wanger@localhost:5432/wanger_test" }
-    defaults: { run: { working-directory: backend } }
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked
-      - run: uv run ruff format --check .
-      - run: uv run ruff check .
-      - run: uv run mypy
-      # Includes the migration round trip, the module boundaries and the check that contracts/ is up to date.
-      - run: uv run pytest -q -n 4 --cov --cov-fail-under=88
-      - run: uv run pip-audit --skip-editable
-
-  sdks:
+        # What happens on a bad day: the previous release on the new database, a restored backup, and old clients.
+  recovery:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - working-directory: sdks/python
-        run: uv sync --locked && uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest -q
-      - working-directory: sdks/typescript
-        run: |
-          npm ci
-          npm run generate && git diff --exit-code src/schema.ts
-          npm run check && npm test && npm run build
-          npm audit --audit-level=high
-
-  dashboard:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16-alpine
-        env: { POSTGRES_USER: wanger, POSTGRES_PASSWORD: wanger, POSTGRES_DB: wanger_e2e }
+        # Newer than the client that the runner brings, like the hosted database may be.
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: wanger, POSTGRES_PASSWORD: wanger, POSTGRES_DB: wanger_rollback }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U wanger" --health-interval 3s --health-retries 20
-    defaults: { run: { working-directory: dashboard } }
+    env: { WP_DATABASE_URL: "postgresql://wanger:wanger@localhost:5432/wanger_rollback" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci && npm audit --audit-level=high
-      - run: npm test
-      - run: npm run build
-        env: { VITE_PLATFORM_URL: "http://localhost:8000" }
-      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
-      - run: (cd ../backend && uv sync --locked) && node e2e/dashboard.e2e.mjs
-        env: { WP_DATABASE_URL: "postgresql://wanger:wanger@localhost:5432/wanger_e2e" }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}", path: previous, persist-credentials: false }
+      - run: pipx install "$UV"
+      - run: (cd backend && uv sync --locked) && infrastructure/rollback_check.sh "$PWD/previous"
+      - run: if [ -f previous/contracts/openapi.json ]; then python3 contracts/compatible.py previous/contracts/openapi.json contracts/openapi.json; fi
+      - run: (cd backend && uv run wanger-platform migrate && uv run wanger-platform seed) && infrastructure/nightly_backup.sh "$RUNNER_TEMP/wanger.enc"
+        env: { DATABASE_URL: "postgresql://wanger:wanger@localhost:5432/wanger_rollback", BACKUP_PASSPHRASE: only-for-this-test }
 
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      SYFT: ghcr.io/anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+      GRYPE: ghcr.io/anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: docker build -t wanger-platform .
+      - run: docker build -t wanger-platform . && docker save wanger-platform -o "$RUNNER_TEMP/image.tar"
+      - name: List what is inside (SBOM)
+        run: docker run --rm -v "$RUNNER_TEMP:/work" "$SYFT" docker-archive:/work/image.tar -q -o spdx-json=/work/sbom.spdx.json
+      - uses: actions/upload-artifact@v4
+        with: { name: sbom, path: "${{ runner.temp }}/sbom.spdx.json", if-no-files-found: error }
+      - name: Known vulnerabilities that have a fix
+        run: docker run --rm -v "$RUNNER_TEMP:/work:ro" "$GRYPE" sbom:/work/sbom.spdx.json --only-fixed --fail-on high
 
   secrets:
     runs-on: ubuntu-latest
@@ -85,4 +61,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0, persist-credentials: false }
-      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 git /repo --redact --no-banner

@@ -12,5 +12,5 @@
     "declaration": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test"]
+  "include": ["src", "test"], "exclude": ["test/live.ts"]
 }

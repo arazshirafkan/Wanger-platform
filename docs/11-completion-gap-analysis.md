@@ -8,6 +8,28 @@ it has never been deployed, its CI has never run, going back to an older version
 nobody is told when something breaks. Admin and audit exist in part; feature flags, central configuration and automation
 do not exist.
 
+## Since the audit
+
+The text below describes commit `8af2195` and is not changed. Steps 1 to 8 of section 9 were built afterwards:
+
+| Finding | Now | Evidence |
+|---|---|---|
+| G1 rollback | Fixed, from migration `0002` on | `test_an_older_release_starts_on_a_newer_database`, `infrastructure/rollback_check.sh` in CI |
+| G2 alerts | Fixed: mail, Telegram, and a failing workflow when nobody was reached | `test_outages_tell_the_right_people_once`, `test_alerts_nobody_heard_reach_the_outside_scheduler` |
+| G3 failed jobs | Fixed: page with *Run again* | `test_a_failed_job_is_reported_seen_and_run_again`, E2E |
+| G4 double runs | Fixed | `test_waiting_behind_slow_jobs_does_not_run_a_job_twice` |
+| G5 leftovers | Fixed | `test_an_owner_can_reset_a_lost_factor` |
+| G6 audit | Fixed, with search | `test_changes_by_staff_and_services_are_recorded` |
+| G7, G8, G9 | Fixed | `test_maintenance_of_other_products_stays_hidden`, `test_only_owners_suspend_administrators` |
+| Flags, settings | Built | `test_config.py`, SDK tests, E2E |
+| Second factor, new-device mail, bounces | Built; bounces only with made-up reports | `test_second_factor.py`, `test_mail_provider_reports` |
+| Automatic backup | Built and tried locally; the upload needs the owner's private repository | `infrastructure/nightly_backup.sh` in CI |
+| TypeScript SDK, breaking changes, image scan, SBOM, incident guide | Built | `sdks/typescript/test/live.ts`, `contracts/compatible.py`, CI, [INCIDENTS](INCIDENTS.md) |
+
+**Still open**: everything marked *Owner* in section 8, a staging copy, webhook contents in the contract, deprecation
+headers, screens for retention policy, CSV export, support categories and the SDK list, action versions fixed to hashes
+(only actions by GitHub itself are used), an outside security review, and automation rules (postponed on purpose).
+
 ## How to read this
 
 - **VERIFIED means verified locally**, against a real PostgreSQL 16, on the commit above. Nothing is verified in production.

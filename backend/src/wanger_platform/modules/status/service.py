@@ -99,6 +99,10 @@ async def _observe(session: AsyncSession, component: Component, healthy: bool) -
         recovered = component.state == "down"
         component.state = "operational"
         if recovered:
+            await jobs.alert(
+                session, f"component:{component.slug}", "component_down",
+                product=component.product_slug, state="closed", component=component.name_en,
+            )  # fmt: skip
             await _close_automatic(session, component)
         return
     component.failures += 1
@@ -121,7 +125,10 @@ async def _observe(session: AsyncSession, component: Component, healthy: bool) -
             body="مانیتورینگ خودکار یک اختلال ثبت کرد. / Automatic monitoring detected a problem.",
         )
     )
-    log.error("component down: %s", component.slug)
+    await jobs.alert(
+        session, f"component:{component.slug}", "component_down",
+        product=component.product_slug, component=component.name_en,
+    )  # fmt: skip
     await _publish(session, component.product_slug, incident)
 
 

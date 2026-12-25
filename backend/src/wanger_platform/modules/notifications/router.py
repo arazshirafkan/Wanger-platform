@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -16,11 +16,11 @@ from wanger_platform.core.clock import now
 from wanger_platform.core.config import get_settings
 from wanger_platform.core.errors import conflict, forbidden, invalid, not_found
 from wanger_platform.core.pagination import Page, Paging, paginate
-from wanger_platform.core.principal import Principal, SessionDep, service, staff, user
+from wanger_platform.core.principal import Principal, SessionDep, audit, service, staff, user
 from wanger_platform.modules.connect import api as connect
 from wanger_platform.modules.identity import api as identity
+from wanger_platform.modules.notifications import mailblocks, webpush
 from wanger_platform.modules.notifications import service as notifications
-from wanger_platform.modules.notifications import webpush
 from wanger_platform.modules.notifications.models import (
     CHANNELS,
     Delivery,
@@ -163,7 +163,11 @@ async def list_event_types(
 
 @router.put("/v1/notification-events/{key}", response_model=EventTypeOut, tags=["Notifications for services"])
 async def put_event_type(
-    key: str, body: EventTypeIn, session: SessionDep, principal: Principal = service("notifications:manage")
+    key: str,
+    body: EventTypeIn,
+    request: Request,
+    session: SessionDep,
+    principal: Principal = service("notifications:manage"),
 ) -> Any:
     """Register an event with its texts, or replace it. The key starts with the product's slug and a dot."""
     name = key.removeprefix(f"{principal.product}.")
@@ -174,6 +178,15 @@ async def put_event_type(
         "channels": sorted(set(body.channels)),
         "sensitive": body.sensitive,
     }
+    known = await session.get(EventType, key)
+    texts = {
+        t.locale: {"title": t.title, "body": t.body}
+        for t in await session.scalars(select(Template).where(Template.event_key == key))
+    }
+    wanted = {lang: text.model_dump() for lang, text in body.texts.items()}
+    if known is not None and texts == wanted and all(getattr(known, k) == v for k, v in values.items()):
+        return known  # products register their events at every start
+    audit(session, request, principal, "notification_event.saved", "notification_event", key)
     await session.execute(
         insert(EventType)
         .values(key=key, product_slug=principal.product, **values)
@@ -379,6 +392,17 @@ async def remove_push(
     await session.commit()
 
 
+@router.post("/v1/mail/{provider}/events", tags=["Notifications for services"])
+async def mail_event(provider: str, request: Request, session: SessionDep) -> dict[str, int]:
+    """Bounce and complaint reports of the mail provider, signed or with its fixed credential."""
+    ratelimit.enforce(f"mail-events:{request.state.client_ip}", 300)
+    found = mailblocks.read(provider, request.headers, await request.body())
+    for address, reason in found:
+        await mailblocks.block(session, address, reason)
+    await session.commit()
+    return {"blocked": len(found)}
+
+
 # --- administration ---------------------------------------------------------------------------------------------
 
 
@@ -412,3 +436,35 @@ async def overview(session: SessionDep, principal: Principal = staff("admin", "a
             for c, p, e, error in await session.execute(problems)
         ],
     }
+
+
+class MailState(BaseModel):
+    blocked: Literal["bounced", "complained"] | None
+
+
+async def _address(session: SessionDep, principal: Principal, user_id: uuid.UUID) -> str:
+    if principal.staff_products is not None:
+        raise forbidden("This needs a role on the whole platform", "missing_role")
+    contact = await identity.contact(session, user_id)
+    if contact is None or contact.email is None:
+        raise not_found("Address")
+    return contact.email
+
+
+@router.get("/v1/admin/users/{user_id}/mail", response_model=MailState, tags=["Administration"])
+async def mail_state(
+    user_id: uuid.UUID, session: SessionDep, principal: Principal = staff("admin", "support")
+) -> Any:
+    """Whether the provider reported that mail to this person bounced or was marked as spam."""
+    found = await mailblocks.find(session, await _address(session, principal, user_id))
+    return {"blocked": found.reason if found else None}
+
+
+@router.delete("/v1/admin/users/{user_id}/mail", status_code=204, tags=["Administration"])
+async def unblock_mail(
+    user_id: uuid.UUID, request: Request, session: SessionDep, principal: Principal = staff("admin")
+) -> None:
+    """Send mail to this person again, after they repaired their mailbox or asked for it."""
+    await mailblocks.unblock(session, await _address(session, principal, user_id))
+    audit(session, request, principal, "mail.unblocked", "user", user_id)
+    await session.commit()

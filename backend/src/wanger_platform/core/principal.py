@@ -16,7 +16,8 @@ from wanger_platform.core import ratelimit
 from wanger_platform.core.config import get_settings
 from wanger_platform.core.db import get_session
 from wanger_platform.core.errors import AppError, forbidden
-from wanger_platform.core.models import AuditEntry
+from wanger_platform.core.ids import uuid7
+from wanger_platform.core.models import AuditEntry, AuditNote
 from wanger_platform.core.scopes import PLATFORM_PRODUCT
 
 
@@ -145,10 +146,15 @@ def audit(
     action: str,
     target_type: str,
     target_id: object,
+    note: str | None = None,
+    about: uuid.UUID | None = None,
     **details: Any,
 ) -> None:
+    """`note` is the only place for free text: it is erased with the user it is `about`, the entry never changes."""
+    entry_id = uuid7()
     session.add(
         AuditEntry(
+            id=entry_id,
             actor_kind=principal.kind if principal else "system",
             actor_id=principal.actor_id if principal else "system",
             action=action,
@@ -158,3 +164,7 @@ def audit(
             request_id=getattr(request.state, "request_id", None) if request else None,
         )
     )
+    if note:
+        if about is None and target_type == "user" and isinstance(target_id, uuid.UUID):
+            about = target_id
+        session.add(AuditNote(audit_id=entry_id, user_id=about, text=note[:500]))

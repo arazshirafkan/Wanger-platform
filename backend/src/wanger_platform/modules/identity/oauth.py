@@ -226,7 +226,7 @@ async def _token_response(
         "sub": str(user.id),
         "sid": str(login.id),
         "auth_time": int(login.auth_time.timestamp()),
-        "amr": [login.auth_method],
+        "amr": login.auth_method.split("+"),
     }
     access = tokens.sign(
         {

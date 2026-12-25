@@ -41,9 +41,9 @@ class Settings(BaseSettings):
     access_token_seconds: int = 600
     session_days: int = 30
     refresh_token_days: int = 30
-    # Admin rights only count when the session was opened with one of these methods. Until Wanger ID has its own
-    # second factor, production relies on Google accounts with 2-step verification.
-    admin_login_methods: Annotated[list[str], NoDecode] = ["google"]
+    # Admin rights only count when the session was opened with one of these methods. `totp` is Wanger ID's own second
+    # factor, after a password or Google. `google` alone relies on the 2-step verification of the Google account.
+    admin_login_methods: Annotated[list[str], NoDecode] = ["totp"]
     # Number of reverse proxies in front of the service whose X-Forwarded-For entries can be trusted.
     trusted_proxy_hops: int = 0
     # A header that the hosting's edge always overwrites with the visitor's address, such as CF-Connecting-IP. It wins
@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     # Free mail plans are small. Sign-in mail always goes out; notification mail stops at this many a day.
     email_daily_notifications: int = 80
     telegram_bot_token: SecretStr = SecretStr("")
+    # Proves that bounce reports come from the mail provider (POST /v1/mail/{provider}/events). Empty: refused.
+    email_webhook_secret: SecretStr = SecretStr("")
     vapid_private_key: SecretStr = SecretStr("")
     vapid_public_key: str = ""
     vapid_subject: str = "mailto:admin@localhost"
@@ -73,6 +75,11 @@ class Settings(BaseSettings):
     status_check_minutes: int = 5
     # Lets an external scheduler run due jobs while free hosting would otherwise sleep. Empty disables the route.
     tick_secret: SecretStr = SecretStr("")
+
+    # Alerts. 0 switches one off. Costs are what products report for one day, in US dollars.
+    alert_daily_cost_usd: float = 5.0
+    # The database plan's size limit; the staff is told at 80 %. Free plans stop writing at the limit.
+    database_limit_mb: int = 0
 
     # Tests only: lets webhooks and probes reach loopback addresses.
     allow_private_targets: bool = False

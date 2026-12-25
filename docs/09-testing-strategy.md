@@ -6,16 +6,19 @@ Only the outside world is replaced: Google, mail, Telegram, push services.
 | Level | What | Where | Result on 2026-12-25 |
 |---|---|---|---|
 | Rules of the architecture | module borders, no foreign keys between schemas, every module joins deletion | `test_core.py` | pass |
-| Backend, through HTTP | all modules, 163 tests, 92 % of lines | `backend/tests` | pass |
+| Backend, through HTTP | all modules, 203 tests, 92 % of lines | `backend/tests` | pass |
 | Concurrency | parallel spending, quotas, code exchange, workers | same | pass |
 | Migrations | up, down, up; models equal schema | same | pass |
 | Contract | published API equals the code | `test_core.py`, CI | pass |
-| Python SDK | 9 tests, both clients; plus every method against the real application | `sdks/python/tests` | pass |
-| TypeScript SDK | 7 tests | `sdks/typescript/test` | pass |
+| Python SDK | 11 tests, both clients; plus every method against the real application | `sdks/python/tests` | pass |
+| TypeScript SDK | 8 tests; plus sign-in, every service method and a webhook against the real platform | `sdks/typescript/test` | pass |
 | Dashboard | 10 tests | `dashboard/test` | pass |
-| Whole journey in Chromium | register, plans, promotion, tickets, key, events, chart, phone, Persian, sign-out | `dashboard/e2e` | pass |
+| Whole journey in Chromium | register, plans, promotion, tickets, key, events, chart, flags, a failed job, two-step verification, phone, Persian, sign-out | `dashboard/e2e` | pass |
 | Container | production settings, no rights, clean stop | by hand; build in CI | pass |
-| Backup | restore gives the same counts; refuses a full database | by hand | pass |
+| Backup | restored into a new server, same rows in every table; a changed count is noticed | `nightly_backup.sh`, CI | pass |
+| Rollback | this code runs on a database with one more migration; refuses an incompatible one | `rollback_check.sh`, CI | pass |
+| Compatibility | the API only grows | `contracts/compatible.py`, CI | pass |
+| Image | no known high weakness that has a fix | CI | pass |
 | Load | see below | `backend/tests/load_smoke.py` | done, small |
 
 ## Load smoke
@@ -33,7 +36,7 @@ No errors, and afterwards balance, lots and ledger had the same sum.
 
 ## Not tested
 
-- Anything on the real hosts: Render, Neon, Pages. The CI workflow files themselves (their commands ran by hand).
+- Anything on the real hosts: Render, Neon, Pages. The workflows *Tick* and *Backup* with real secrets.
 - Real Google, mail, Telegram and browser push services.
 - Safari, Firefox, screen readers. Hours of load. Penetration tests.
 - Any product together with the Platform: none is integrated.

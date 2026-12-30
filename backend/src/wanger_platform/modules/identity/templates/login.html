@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+{% if google %}<a class="button secondary" href="/login/google?{{ {'next': next}|urlencode }}">{{ t.google }}</a><p class="or">{{ t.or }}</p>{% endif %}
+<form method="post" action="/login">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+<label>{{ t.email }}<input name="email" type="email" autocomplete="username" dir="ltr" required value="{{ email }}"></label>
+<label>{{ t.password }}<input name="password" type="password" autocomplete="current-password" dir="ltr" required></label>
+<button>{{ t.login }}</button>
+</form>
+<p><a href="/forgot-password">{{ t.forgot }}</a></p>
+<p>{{ t.no_account }} <a href="/register?{{ {'next': next}|urlencode }}">{{ t.register }}</a></p>
+{% endblock %}

@@ -1,0 +1,32 @@
+# A daily encrypted backup that is restored and compared before it is kept. It goes to a PRIVATE repository of the owner;
+# this public one must not hold it. It does nothing until the variable BACKUP_REPO and the secrets are set
+# (docs/DEPLOYMENT.md). A run that fails makes GitHub mail the owner.
+name: Backup
+on:
+  schedule: [{ cron: "41 2 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: backup }
+jobs:
+  backup:
+    if: vars.BACKUP_REPO != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.BACKUP_TOKEN }}
+      REPO: ${{ vars.BACKUP_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: The target must be private
+        run: test "$(gh api "repos/$REPO" --jq .private)" = true
+      - run: infrastructure/nightly_backup.sh "$RUNNER_TEMP/wanger-$(date -u +%F).enc"
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      - name: Keep it, and the 13 before it
+        run: |
+          tag="backup-$(date -u +%F-%H%M)"
+          gh release create "$tag" "$RUNNER_TEMP"/wanger-*.enc "$RUNNER_TEMP"/wanger-*.counts --repo "$REPO" --title "$tag" --notes "Encrypted; restored and compared before the upload."
+          gh release list --repo "$REPO" --limit 100 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("backup-"))] | sort_by(.tagName) | reverse | .[14:][].tagName' |
+            while read -r old; do gh release delete "$old" --repo "$REPO" --cleanup-tag --yes; done

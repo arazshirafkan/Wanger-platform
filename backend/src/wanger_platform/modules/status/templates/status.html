@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="{{ locale }}" dir="{{ 'rtl' if locale == 'fa' else 'ltr' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="120">
+<title>{{ t.title }}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="wide">
+  <h1>{{ t.title }}</h1>
+  <p class="notice"><strong>{{ t.overall[status.state] }}</strong></p>
+  <p><a href="?lang={{ 'en' if locale == 'fa' else 'fa' }}">{{ 'English' if locale == 'fa' else 'فارسی' }}</a></p>
+  {% if status.components %}
+  <table>
+    <thead><tr><th>{{ t.service }}</th><th>{{ t.state }}</th><th>{{ t.uptime }}</th></tr></thead>
+    <tbody>
+    {% for c in status.components %}
+      <tr><td>{{ c.name_fa if locale == 'fa' else c.name_en }}</td><td>{{ t.states[c.state] }}</td>
+      <td>{{ '%s%%' % c.uptime_90_days if c.uptime_90_days is not none else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if status.maintenance %}
+  <h2>{{ t.maintenance }}</h2>
+  {% for m in status.maintenance %}
+    <p><strong>{{ m.title }}</strong><br>
+    <span dir="ltr">{{ m.starts_at.strftime('%Y-%m-%d %H:%M') }} – {{ m.ends_at.strftime('%Y-%m-%d %H:%M') }} UTC</span></p>
+  {% endfor %}
+  {% endif %}
+  <h2>{{ t.incidents }}</h2>
+  {% for i in status.incidents %}
+    <section>
+      <h3>{{ i.title }}</h3>
+      {% for u in i.updates %}
+      <p><strong>{{ t.incident[u.status] }}</strong> — {{ u.body }}<br>
+      <small dir="ltr">{{ u.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</small></p>
+      {% endfor %}
+    </section>
+  {% else %}
+    <p>{{ t.no_incidents }}</p>
+  {% endfor %}
+</main>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Free hosting sleeps when nobody visits. This wakes the platform so scheduled mail, clean-up and status checks run.
+# It is also the watchman outside: a run fails, and GitHub mails the owner, when the platform does not answer or when an
+# alert has reached nobody. It does nothing until the owner sets the variable PLATFORM_URL and the secret WP_TICK_SECRET in the repository.
+name: Tick
+on:
+  schedule: [{ cron: "13,43 * * * *" }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    if: vars.PLATFORM_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash # with pipefail
+        run: |
+          curl --fail --silent --show-error --max-time 120 --retry 2 --retry-all-errors -X POST -H "Authorization: Bearer $SECRET" "$URL/internal/tick" | tee answer.json
+          jq -e '.unheard_alerts == 0' answer.json > /dev/null || { echo "::error::There are alerts that reached nobody. Open the dashboard: Alerts and jobs."; exit 1; }
+        env: { SECRET: "${{ secrets.WP_TICK_SECRET }}", URL: "${{ vars.PLATFORM_URL }}" }

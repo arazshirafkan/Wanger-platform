@@ -1,0 +1,27 @@
+# Local development, or one small server. `docker compose up` starts PostgreSQL and the API.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wanger
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wanger}
+      POSTGRES_DB: wanger_platform
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wanger -d wanger_platform"]
+      interval: 3s
+      retries: 20
+  api:
+    build: .
+    env_file: [{ path: .env, required: false }]
+    environment:
+      WP_DATABASE_URL: postgresql://wanger:${POSTGRES_PASSWORD:-wanger}@postgres:5432/wanger_platform
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: { postgres: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  postgres:

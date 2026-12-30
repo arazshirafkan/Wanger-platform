@@ -1,0 +1,36 @@
+{
+  "name": "@wanger/platform-sdk",
+  "version": "0.1.0",
+  "description": "Client for the Wanger Platform API: servers, bots and browsers",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../../contracts/openapi.json -o src/schema.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "node --test --import tsx test/*.test.ts",
+    "test:live": "npm run build && node --test --import tsx test/live.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "openapi-typescript": "^7.13.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ 'rtl' if lang == 'fa' else 'ltr' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% block head %}{% endblock %}
+<title>{% block title %}{{ t.login_title }}{% endblock %} · Wanger</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main{% if wide %} class="wide"{% endif %}>
+<header><strong>Wanger</strong>
+<nav><a href="{{ lang_link('fa') }}" lang="fa">فارسی</a> <a href="{{ lang_link('en') }}" lang="en">English</a></nav></header>
+<h1>{{ self.title() }}</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

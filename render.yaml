@@ -15,7 +15,7 @@ services:
       - { key: WP_PUBLIC_URL, sync: false }
       - { key: WP_DASHBOARD_URL, value: https://wanger-platform-dashboard.pages.dev }
       - { key: WP_CORS_ORIGINS, value: https://wanger-platform-dashboard.pages.dev }
-      - { key: WP_OWNER_EMAILS, value: arazshirafkan@gmail.com }
+      - { key: WP_OWNER_EMAILS, sync: false }
       - { key: WP_ADMIN_LOGIN_METHODS, value: totp }
       - { key: WP_SECRET_KEY, generateValue: true }
       - { key: WP_JWT_PRIVATE_KEY, sync: false }

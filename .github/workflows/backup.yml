@@ -16,7 +16,7 @@ jobs:
       GH_TOKEN: ${{ secrets.BACKUP_TOKEN }}
       REPO: ${{ vars.BACKUP_REPO }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: The target must be private
         run: test "$(gh api "repos/$REPO" --jq .private)" = true
